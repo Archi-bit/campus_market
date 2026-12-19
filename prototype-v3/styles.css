@@ -963,6 +963,61 @@ a {
   border-top: 1px solid var(--rule);
 }
 
+.support-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--rule);
+  background: var(--bg-paper);
+}
+
+.support-strip-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.support-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.support-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule-strong);
+  background: var(--bg-surface);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--dur-fast), background var(--dur-fast), color var(--dur-fast);
+}
+
+.support-pill:hover {
+  border-color: var(--ink);
+  background: var(--bg-well);
+}
+
+.support-pill--wa {
+  background: var(--signal-emerald-soft);
+  border-color: var(--signal-emerald);
+  color: var(--signal-emerald-soft-ink);
+}
+
+.support-pill--wa:hover {
+  background: var(--signal-emerald);
+  color: var(--ink-on-dark);
+}
+
 .link-btn {
   padding: var(--space-1) 0;
   border: 0;
