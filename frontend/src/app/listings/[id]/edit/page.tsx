@@ -6,6 +6,11 @@ import { Icon } from "@/components/Icons";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 
+interface SelectedUpload {
+  file: File;
+  preview: string;
+}
+
 export default function EditListingPage() {
   const params = useParams();
   const router = useRouter();
@@ -21,6 +26,8 @@ export default function EditListingPage() {
   const [university, setUniversity] = useState("aiu");
   const [pickupSpot, setPickupSpot] = useState("");
   const [description, setDescription] = useState("");
+  const [existingPhotos, setExistingPhotos] = useState<string[]>([]);
+  const [uploads, setUploads] = useState<SelectedUpload[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -35,9 +42,29 @@ export default function EditListingPage() {
         setUniversity(item.university_slug);
         setPickupSpot(item.pickup_spot);
         setDescription(item.description);
+        setExistingPhotos(item.images.map((i) => i.url));
       })
       .finally(() => setLoading(false));
   }, [id]);
+
+  function addFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const incoming = Array.from(fileList)
+      .filter((f) => f.type.startsWith("image/"))
+      .slice(0, Math.max(0, 6 - uploads.length))
+      .map((file) => ({ file, preview: URL.createObjectURL(file) }));
+    if (incoming.length > 0) {
+      setUploads((prev) => [...prev, ...incoming].slice(0, 6));
+    }
+  }
+
+  function removeUpload(idx: number) {
+    setUploads((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.preview);
+      return prev.filter((_, i) => i !== idx);
+    });
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -52,6 +79,7 @@ export default function EditListingPage() {
       fd.append("university_slug", university);
       fd.append("pickup_spot", pickupSpot.trim());
       fd.append("description", description.trim());
+      uploads.forEach((u) => fd.append("uploaded_images", u.file));
       await api.updateListing(id, fd);
       showToast(t("saveChanges"));
       router.push(`/listings/${id}`);
@@ -74,6 +102,38 @@ export default function EditListingPage() {
       </div>
 
       <form onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <div className="field">
+          <span className="field-label">{t("photos")}</span>
+          <label className="upload-dropzone">
+            <Icon id="i-camera" size={24} />
+            <span className="upload-dropzone-title">
+              {lang === "ru" ? "Загрузить новые фото товара (заменят текущие)" : "Upload new product photos (replaces current)"}
+            </span>
+            <span className="upload-dropzone-sub">
+              {lang === "ru" ? "До 6 фотографий с устройства" : "Up to 6 photos from device"}
+            </span>
+            <input type="file" accept="image/*" multiple style={{ display: "none" }} onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+          </label>
+          {uploads.length > 0 ? (
+            <div className="uploaded-previews">
+              {uploads.map((u, idx) => (
+                <div key={u.preview} className="uploaded-thumb">
+                  <img src={u.preview} alt="" />
+                  <button type="button" className="uploaded-remove" onClick={() => removeUpload(idx)} aria-label="Remove">
+                    <Icon id="i-x" size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : existingPhotos.length > 0 ? (
+            <div className="uploaded-previews">
+              {existingPhotos.map((url) => (
+                <div key={url} className="uploaded-thumb"><img src={url} alt="" /></div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
         <div className="field">
           <span className="field-label">{t("dealType")}</span>
           <div className="segmented segmented--full">

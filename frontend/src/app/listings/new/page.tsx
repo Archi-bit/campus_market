@@ -15,6 +15,11 @@ const SAMPLE_PHOTOS = [
   { id: "wireless-earbuds.jpg", labelEn: "Earbuds", labelRu: "Наушники" },
 ];
 
+interface SelectedUpload {
+  file: File;
+  preview: string;
+}
+
 function CreateContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -35,8 +40,7 @@ function CreateContent() {
   const [pickupSpot, setPickupSpot] = useState("AIU Main Building Lobby");
   const [description, setDescription] = useState("");
   const [samplePhoto, setSamplePhoto] = useState("calculus-textbook.jpg");
-  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [uploads, setUploads] = useState<SelectedUpload[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -46,11 +50,23 @@ function CreateContent() {
     }
   }, [authLoading, user, router]);
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadedFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
+  function addFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const incoming = Array.from(fileList)
+      .filter((f) => f.type.startsWith("image/"))
+      .slice(0, Math.max(0, 6 - uploads.length))
+      .map((file) => ({ file, preview: URL.createObjectURL(file) }));
+    if (incoming.length > 0) {
+      setUploads((prev) => [...prev, ...incoming].slice(0, 6));
+    }
+  }
+
+  function removeUpload(idx: number) {
+    setUploads((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.preview);
+      return prev.filter((_, i) => i !== idx);
+    });
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -88,8 +104,8 @@ function CreateContent() {
         if (category === "textbooks") fd.append("language", bookLang);
         fd.append("pickup_spot", pickupSpot.trim());
         fd.append("description", description.trim() || title.trim());
-        if (uploadedFile) {
-          fd.append("uploaded_images", uploadedFile);
+        if (uploads.length > 0) {
+          uploads.forEach((u) => fd.append("uploaded_images", u.file));
         } else {
           fd.append("sample_photo", samplePhoto);
         }
@@ -127,31 +143,74 @@ function CreateContent() {
       <form onSubmit={handleSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         {!isReq && (
           <div className="field">
-            <span className="field-label">{t("photos")}</span>
-            <div className="photo-picker-grid">
-              {SAMPLE_PHOTOS.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`photo-pick-tile ${!uploadedFile && samplePhoto === p.id ? "is-selected" : ""}`}
-                  onClick={() => { setUploadedFile(null); setPreviewUrl(null); setSamplePhoto(p.id); }}
-                  aria-label={lang === "ru" ? p.labelRu : p.labelEn}
-                >
-                  <img src={`${getApiOrigin()}/media/listings/${p.id}`} alt="" />
-                </button>
-              ))}
-              <label className="photo-upload-label">
-                {previewUrl ? (
-                  <img src={previewUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                ) : (
-                  <>
-                    <Icon id="i-camera" size={18} />
-                    <span>{t("uploadPhoto")}</span>
-                  </>
-                )}
-                <input type="file" accept="image/*" style={{ display: "none" }} onChange={handleFileChange} />
-              </label>
-            </div>
+            <span className="field-label">{t("photos")} ({uploads.length}/6)</span>
+
+            <label
+              className="upload-dropzone"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                addFiles(e.dataTransfer.files);
+              }}
+            >
+              <Icon id="i-camera" size={26} />
+              <span className="upload-dropzone-title">
+                {lang === "ru" ? "Нажмите или перетащите фото товара" : "Tap or drop product photos here"}
+              </span>
+              <span className="upload-dropzone-sub">
+                {lang === "ru" ? "JPG, PNG, WebP — до 6 фотографий с телефона или компьютера" : "JPG, PNG, WebP — up to 6 photos from phone or computer"}
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  addFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+
+            {uploads.length > 0 ? (
+              <div className="uploaded-previews">
+                {uploads.map((u, idx) => (
+                  <div key={u.preview} className="uploaded-thumb">
+                    <img src={u.preview} alt="" />
+                    {idx === 0 && (
+                      <span className="uploaded-cover-tag">{lang === "ru" ? "Главное" : "Cover"}</span>
+                    )}
+                    <button
+                      type="button"
+                      className="uploaded-remove"
+                      onClick={() => removeUpload(idx)}
+                      aria-label={lang === "ru" ? "Удалить фото" : "Remove photo"}
+                    >
+                      <Icon id="i-x" size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div>
+                <div className="field-hint" style={{ marginBottom: 6 }}>
+                  {lang === "ru" ? "Или выберите шаблонное фото (если не загружаете своё):" : "Or pick a sample photo if not uploading your own:"}
+                </div>
+                <div className="photo-picker-grid" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
+                  {SAMPLE_PHOTOS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={`photo-pick-tile ${samplePhoto === p.id ? "is-selected" : ""}`}
+                      onClick={() => setSamplePhoto(p.id)}
+                      aria-label={lang === "ru" ? p.labelRu : p.labelEn}
+                    >
+                      <img src={`${getApiOrigin()}/media/listings/${p.id}`} alt="" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
