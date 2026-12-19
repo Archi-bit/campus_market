@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Campus Market: Interactive MVP Prototype</title>
+  <meta name="description" content="Clickable interactive MVP prototype for Campus Market at Ala-Too International University (AIU), Bishkek. Buy, sell, and swap with students on campus.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600;700&family=Piazzolla:opsz,wght@8..30,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./tokens.css">
+  <link rel="stylesheet" href="./base.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Unified SVG Icon Sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-logo" viewBox="0 0 56 56">
+        <path d="M28 11L42 17.5L28 24L14 17.5L28 11Z" fill="var(--color-gold)"/>
+        <path d="M21 21V26.5C21 27.6 24.1 29 28 29C31.9 29 35 27.6 35 26.5V21" fill="var(--color-gold)"/>
+        <path d="M40 18.5V26" stroke="var(--color-gold)" stroke-width="2" stroke-linecap="round"/>
+        <path d="M13 28H17.5L20.5 39H37.5L40.5 31H21.5" stroke="var(--color-accent-ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <circle cx="23.5" cy="43.5" r="2.2" fill="var(--color-accent-ink)"/>
+        <circle cx="35.5" cy="43.5" r="2.2" fill="var(--color-accent-ink)"/>
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8" fill="none"/>
+        <path d="M20 20L16.5 16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-filter" viewBox="0 0 24 24">
+        <path d="M4 6H20M7 12H17M10 18H14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24">
+        <path d="M12 20.5L10.55 19.18C5.4 14.51 2 11.42 2 7.65C2 4.56 4.42 2.15 7.5 2.15C9.24 2.15 10.91 2.96 12 4.24C13.09 2.96 14.76 2.15 16.5 2.15C19.58 2.15 22 4.56 22 7.65C22 11.42 18.6 14.51 13.45 19.19L12 20.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" fill="none"/>
+      </symbol>
+      <symbol id="i-heart-fill" viewBox="0 0 24 24">
+        <path d="M12 20.5L10.55 19.18C5.4 14.51 2 11.42 2 7.65C2 4.56 4.42 2.15 7.5 2.15C9.24 2.15 10.91 2.96 12 4.24C13.09 2.96 14.76 2.15 16.5 2.15C19.58 2.15 22 4.56 22 7.65C22 11.42 18.6 14.51 13.45 19.19L12 20.5Z" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path d="M15 18L9 12L15 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </symbol>
+      <symbol id="i-chev-r" viewBox="0 0 24 24">
+        <path d="M9 18L15 12L9 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </symbol>
+      <symbol id="i-home" viewBox="0 0 24 24">
+        <path d="M3 10.5L12 3L21 10.5V20C21 20.6 20.6 21 20 21H15V14H9V21H4C3.4 21 3 20.6 3 20V10.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" fill="none"/>
+      </symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.75" fill="none"/>
+        <rect x="14" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.75" fill="none"/>
+        <rect x="3" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.75" fill="none"/>
+        <rect x="14" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.75" fill="none"/>
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24">
+        <path d="M21 11.5C21 16.19 16.97 20 12 20C10.52 20 9.13 19.66 7.9 19.06L3 20.5L4.35 16.25C3.5 14.9 3 13.26 3 11.5C3 6.81 7.03 3 12 3C16.97 3 21 6.81 21 11.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" fill="none"/>
+      </symbol>
+      <symbol id="i-user" viewBox="0 0 24 24">
+        <circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="1.75" fill="none"/>
+        <path d="M4 20C4 16.7 7.6 14 12 14C16.4 14 20 16.7 20 20" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" fill="none"/>
+      </symbol>
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path d="M4 19.5V6.5C4 5.4 4.9 4.5 6 4.5H19V18.5H6C4.9 18.5 4 19.4 4 20.5M4 19.5C4 20.6 4.9 21.5 6 21.5H19" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </symbol>
+      <symbol id="i-lamp" viewBox="0 0 24 24">
+        <path d="M8 4H16L19 12H5L8 4Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" fill="none"/>
+        <path d="M12 12V20M8 20H16" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-laptop" viewBox="0 0 24 24">
+        <rect x="4" y="5" width="16" height="11" rx="2" stroke="currentColor" stroke-width="1.75" fill="none"/>
+        <path d="M2 19H22" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-shirt" viewBox="0 0 24 24">
+        <path d="M8 4L12 7L16 4L21 7L19 12L17 11V20H7V11L5 12L3 7L8 4Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" fill="none"/>
+      </symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24">
+        <rect x="5" y="7" width="14" height="14" rx="3" stroke="currentColor" stroke-width="1.75" fill="none"/>
+        <path d="M9 7V5C9 3.9 9.9 3 11 3H13C14.1 3 15 3.9 15 5V7M9 12H15" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" fill="none"/>
+      </symbol>
+      <symbol id="i-star" viewBox="0 0 24 24">
+        <path d="M12 2.5L14.9 8.4L21.4 9.3L16.7 13.9L17.8 20.4L12 17.3L6.2 20.4L7.3 13.9L2.6 9.3L9.1 8.4L12 2.5Z" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M5 13L9 17L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </symbol>
+      <symbol id="i-check2" viewBox="0 0 24 24">
+        <path d="M2 13L6 17L15 8M10 13L14 17L22 8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24">
+        <path d="M4 8C4 6.9 4.9 6 6 6H8L9.5 4H14.5L16 6H18C19.1 6 20 6.9 20 8V18C20 19.1 19.1 20 18 20H6C4.9 20 4 19.1 4 18V8Z" stroke="currentColor" stroke-width="1.75" fill="none"/>
+        <circle cx="12" cy="13" r="3.5" stroke="currentColor" stroke-width="1.75" fill="none"/>
+      </symbol>
+      <symbol id="i-send" viewBox="0 0 24 24">
+        <path d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+      </symbol>
+      <symbol id="i-pkg" viewBox="0 0 24 24">
+        <path d="M12 3L20 7.5V16.5L12 21L4 16.5V7.5L12 3Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" fill="none"/>
+        <path d="M12 12L20 7.5M12 12V21M12 12L4 7.5" stroke="currentColor" stroke-width="1.75" fill="none"/>
+      </symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.75" fill="none"/>
+        <path d="M12 2V5M12 19V22M4.9 4.9L7 7M17 17L19.1 19.1M2 12H5M19 12H22M4.9 19.1L7 17M17 7L19.1 4.9" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-help" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.75" fill="none"/>
+        <path d="M9.5 9.5C9.5 8.1 10.6 7 12 7C13.4 7 14.5 8.1 14.5 9.5C14.5 10.6 13.7 11.4 12.6 11.8C12.2 12 12 12.4 12 13V13.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" fill="none"/>
+        <circle cx="12" cy="16.8" r="1" fill="currentColor"/>
+      </symbol>
+      <symbol id="i-tg" viewBox="0 0 24 24">
+        <path d="M21 4L2.5 11.2C1.8 11.5 1.8 12.5 2.5 12.7L7.3 14.3L18.2 7.5L10.1 15.3L10 19.8C10 20.4 10.7 20.7 11.1 20.2L13.7 17.7L17.9 20.8C18.5 21.2 19.3 20.9 19.5 20.2L22.2 5.1C22.4 4.3 21.7 3.7 21 4Z" fill="currentColor"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div id="app" class="app-root">
+    <main class="app-main app-main--auth">
+      <div class="auth-card">
+        <h1>Campus Market</h1>
+        <p>Enable JavaScript to interact with the clickable MVP prototype.</p>
+      </div>
+    </main>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

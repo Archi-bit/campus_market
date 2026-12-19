@@ -1,0 +1,86 @@
+/* Hallmark · shape: app screen · theme: custom · idea: "Campus notice board turned crisp bilingual student exchange for AIU Bishkek" · vibe: "botanical pine, scholarly editorial, sunlit campus clarity" · paper: light · display: roman-serif · accent: chromatic-green · posture: committed · faces: Piazzolla, Golos Text · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · cut: removed cartoon SVG thumbnails, middle-dot meta chains, eyebrows, tracked-caps labels, and double border+shadow card defaults in favor of real daylight photography and a disciplined surface ladder */
+
+:root {
+  /* Color system — OKLCH, anchor hue 162° (botanical pine from Campus Market pitch deck) */
+  --color-paper: oklch(97.8% 0.007 160);
+  --color-paper-2: oklch(94.6% 0.015 158);
+  --color-paper-3: oklch(91.2% 0.024 158);
+  --color-surface: oklch(99.3% 0.003 160);
+  --color-surface-raised: oklch(99.6% 0.002 160);
+
+  --color-ink: oklch(20.5% 0.028 162);
+  --color-ink-2: oklch(39.5% 0.026 162);
+  --color-muted: oklch(46.0% 0.022 162);
+  --color-rule: oklch(86.5% 0.018 160);
+  --color-rule-strong: oklch(76.0% 0.024 160);
+
+  /* Primary botanical pine & paired inks */
+  --color-accent: oklch(31.0% 0.068 162);
+  --color-accent-hover: oklch(26.5% 0.065 162);
+  --color-accent-soft: oklch(92.0% 0.032 158);
+  --color-accent-ink: oklch(98.2% 0.006 160);
+
+  /* Academic brass gold — disciplined brand & Swap/rating signal */
+  --color-gold: oklch(68.5% 0.125 82);
+  --color-gold-soft: oklch(94.5% 0.034 86);
+  --color-gold-ink: oklch(26.0% 0.045 78);
+
+  /* Semantic roles */
+  --color-success: oklch(44.5% 0.120 150);
+  --color-success-soft: oklch(93.8% 0.036 150);
+  --color-coral: oklch(54.5% 0.165 24);
+  --color-coral-soft: oklch(94.2% 0.030 22);
+  --color-telegram: oklch(46.5% 0.145 234);
+  --color-telegram-ink: oklch(98.8% 0.004 232);
+
+  /* Focus ring — high contrast against both paper and accent */
+  --color-focus: oklch(46.0% 0.155 162);
+
+  /* Typography — Piazzolla (scholarly display/wordmark, EN+RU) + Golos Text (UI/body, EN+RU) */
+  --font-display: "Piazzolla", Georgia, serif;
+  --font-body: "Golos Text", ui-sans-serif, system-ui, sans-serif;
+
+  /* Fixed app-scale type ramp (1.15–1.22 ratio, 16px body floor) */
+  --text-2xs: 0.75rem;     /* 12px — functional captions, timestamps */
+  --text-xs: 0.8125rem;    /* 13px — metadata, chips, tab labels */
+  --text-sm: 0.875rem;     /* 14px — compact UI controls, secondary copy */
+  --text-base: 1rem;       /* 16px — primary body & inputs (prevents iOS zoom) */
+  --text-md: 1.125rem;     /* 18px — card titles, price emphasis */
+  --text-lg: 1.375rem;     /* 22px — screen titles */
+  --text-xl: 1.75rem;      /* 28px — desktop page headings & large prices */
+  --text-2xl: 2.25rem;     /* 36px — showcase editorial title */
+
+  /* Spacing scale — strict 4pt/8pt progression */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+
+  /* Radii — concentric per nesting level */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-device: 34px;
+  --radius-pill: 999px;
+
+  /* Single restrained shadow (never paired with a border on the same element) */
+  --shadow-subtle: 0 2px 10px oklch(22% 0.025 162 / 0.06);
+  --shadow-device: 0 18px 42px oklch(18% 0.030 162 / 0.11);
+
+  /* Motion tokens — Operate mode */
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Layout geometry */
+  --container-max: 1440px;
+  --z-base: 1;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+}
