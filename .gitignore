@@ -3,5 +3,10 @@
 __pycache__/
 *.pyc
 .venv/
+backend/.venv/
+backend/db.sqlite3
+backend/staticfiles/
 node_modules/
+frontend/.next/
+.env
 *.log

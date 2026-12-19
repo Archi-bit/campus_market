@@ -1,0 +1,119 @@
+/* Hallmark · shape: app screen · theme: ink (custom Cyrillic) · dealt: 3/3, seed prompt-da39·30598da2·2026-12-19·r0 · idea: "Swiss-modernist campus noticeboard and worktop for Bishkek universities" · vibe: "gallery paper, obsidian ink, decisive emerald signal" · paper: light · display: grotesk-sans · accent: chromatic-emerald · posture: committed · faces: Unbounded, Onest, IBM Plex Mono · v3.0.0 */
+/* Campus Market Design System v3 (Campus Ink & Signal)
+ * Methodology: UI UX Pro Max + Hallmark (Ink) + Design Taste (Worktop)
+ * All foreground/background pairs verified >= 4.5:1 WCAG AA
+ */
+
+:root {
+  /* Surfaces & Paper (warm tinted gallery white, zero raw #fff) */
+  --bg-paper: #FAF9F6;
+  --bg-surface: #FDFDFB;
+  --bg-well: #F2F2EE;
+  --bg-well-hover: #E9EAE4;
+  --bg-scrim: rgba(17, 19, 18, 0.56);
+
+  /* Ink & Borders */
+  --ink: #111312;
+  --ink-hover: #242826;
+  --ink-2: #2C302E;
+  --ink-muted: #575D59;
+  --ink-on-dark: #FAF9F6;
+  --ink-on-dark-muted: #C7CEC9;
+  --ink-on-dark-soft: #E5EAE6;
+  --rule: #E2E4DF;
+  --rule-strong: #C5C9C2;
+  --rule-on-dark: rgba(250, 249, 246, 0.18);
+  --chip-on-dark-bg: rgba(250, 249, 246, 0.14);
+  --surface-tint: rgba(253, 253, 251, 0.88);
+  --rule-subtle: rgba(17, 19, 18, 0.12);
+
+  /* Semantic Signals */
+  --signal-emerald: #0A6B4E;
+  --signal-emerald-hover: #08573F;
+  --signal-emerald-text: #085B42;
+  --signal-emerald-soft: #E3F4EC;
+  --signal-emerald-soft-ink: #074B36;
+  --signal-emerald-bright: #5EE0B1;
+  --ring-emerald: rgba(10, 107, 78, 0.18);
+
+  --signal-amber: #8A5208;
+  --signal-amber-soft: #FDF0D5;
+  --signal-amber-soft-ink: #6E4206;
+  --signal-gold-bright: #F2C464;
+
+  --signal-sky-soft: #E6F1FA;
+  --signal-sky-soft-ink: #16466E;
+
+  --signal-crimson: #C62828;
+  --signal-crimson-soft: #FDECEC;
+  --signal-crimson-soft-ink: #9E1C28;
+  --signal-crimson-rule: #EFC2C2;
+
+  --brand-telegram: #156FA3;
+  --brand-telegram-hover: #105A86;
+
+  /* Category subtle architectural tints */
+  --cat-textbooks-bg: #EAF4EE;
+  --cat-dorm-bg: #FBF1DF;
+  --cat-electronics-bg: #EBF2F8;
+  --cat-clothing-bg: #F3EEF6;
+  --cat-accessories-bg: #EAF3F1;
+  --cat-other-bg: #F2F1EC;
+
+  /* Typography */
+  --font-display: "Unbounded", "Onest", system-ui, -apple-system, sans-serif;
+  --font-body: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spacing (strict 4/8px grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Elevation strictly for floating layers (modals, toasts) */
+  --shadow-float: 0 20px 44px rgba(17, 19, 18, 0.16);
+
+  /* Motion */
+  --dur-fast: 130ms;
+  --dur-mid: 210ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layout */
+  --container-max: 1460px;
+  --topbar-h: 68px;
+  --bottombar-h: 72px;
+
+  /* Z-index scale */
+  --z-sticky: 20;
+  --z-topbar: 40;
+  --z-bottombar: 50;
+  --z-modal: 100;
+  --z-toast: 120;
+}
+
+@media (min-width: 1280px) {
+  html {
+    font-size: 112.5%;
+  }
+}
+
+@media (min-width: 1680px) {
+  html {
+    font-size: 118.75%;
+  }
+  :root {
+    --container-max: 1620px;
+  }
+}
