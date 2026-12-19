@@ -213,6 +213,11 @@
       activeFiltersLabel: "Active filters:",
       unsaveUndo: "Removed from Favorites",
       savedToast: "Saved to Favorites",
+      supportHelpPrompt: "Trouble signing in? Call or message support:",
+      supportContactTitle: "Support hotline & WhatsApp",
+      supportContactSub: "Need help with registration, verification, or a listing? Reach our team directly.",
+      supportCall: "+996 709 92 82 35",
+      supportWhatsApp: "WhatsApp",
     },
     ru: {
       brandTag: "БИШКЕК · 5 КАМПУСОВ",
@@ -382,6 +387,11 @@
       activeFiltersLabel: "Активные фильтры:",
       unsaveUndo: "Удалено из избранного",
       savedToast: "Сохранено в избранное",
+      supportHelpPrompt: "Трудности с регистрацией? Служба поддержки:",
+      supportContactTitle: "Служба поддержки и WhatsApp",
+      supportContactSub: "Если возникли сложности со входом, верификацией или объявлением — позвоните или напишите нам.",
+      supportCall: "+996 709 92 82 35",
+      supportWhatsApp: "Написать в WhatsApp",
     },
   };
 
@@ -812,6 +822,26 @@
     `;
   }
 
+  const SUPPORT_PHONE_DISPLAY = "+996 709 92 82 35";
+  const SUPPORT_TEL_HREF = "tel:+996709928235";
+  const SUPPORT_WA_HREF = "https://wa.me/996709928235";
+
+  function renderSupportStrip() {
+    return `
+      <div class="support-strip">
+        <div class="support-strip-title">${t("supportHelpPrompt")}</div>
+        <div class="support-links">
+          <a class="support-pill" href="${SUPPORT_TEL_HREF}" aria-label="${esc(t("supportCall"))}">
+            ${icon("i-phone", 15)} <span>${SUPPORT_PHONE_DISPLAY}</span>
+          </a>
+          <a class="support-pill support-pill--wa" href="${SUPPORT_WA_HREF}" target="_blank" rel="noopener noreferrer">
+            ${icon("i-whatsapp", 16)} <span>${t("supportWhatsApp")}</span>
+          </a>
+        </div>
+      </div>
+    `;
+  }
+
   /* -------------------- SCREENS -------------------- */
   function renderAuth() {
     const detected = detectUniDomain(state.authEmailInput);
@@ -905,6 +935,8 @@
               <button class="link-btn" data-action="browse-guest">${t("browseGuest")}</button>
               <span class="mono" style="font-size:0.74rem;color:var(--ink-muted)">${t("freeStudents")}</span>
             </div>
+
+            ${renderSupportStrip()}
           </section>
         </main>
       </div>
@@ -946,6 +978,7 @@
           <button class="btn btn--emerald btn--full" data-action="finish-onboarding">
             <span>${t("continueToMarket")}</span> ${icon("i-chev-r", 18)}
           </button>
+          ${renderSupportStrip()}
         </main>
       </div>
     `;
@@ -1663,6 +1696,19 @@
         <div style="display:flex;align-items:center;gap:10px">
           <button class="btn btn--sm" data-nav="profile">${icon("i-back", 16)} ${t("back")}</button>
           <h1 class="page-h1">${t("helpTitle")}</h1>
+        </div>
+
+        <div class="panel-card" style="border-top-width:1px">
+          <h2 style="margin:0;font-size:1rem;color:var(--ink)">${t("supportContactTitle")}</h2>
+          <p class="field-hint" style="margin:0">${t("supportContactSub")}</p>
+          <div class="support-links">
+            <a class="btn btn--primary btn--sm" href="${SUPPORT_TEL_HREF}">
+              ${icon("i-phone", 16)} <span>${SUPPORT_PHONE_DISPLAY}</span>
+            </a>
+            <a class="btn btn--emerald btn--sm" href="${SUPPORT_WA_HREF}" target="_blank" rel="noopener noreferrer">
+              ${icon("i-whatsapp", 17)} <span>${t("supportWhatsApp")}</span>
+            </a>
+          </div>
         </div>
 
         <div class="panel-card" style="border-top-width:1px">
