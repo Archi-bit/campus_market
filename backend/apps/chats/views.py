@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from apps.listings.models import Listing, StudentRequest
 
+from .consumers import serialize_message_ws
 from .models import Conversation, Message
 from .serializers import ConversationSerializer, MessageSerializer, StartConversationSerializer
 
@@ -25,6 +26,23 @@ def _get_member_conversation(conv_id, user):
     if user.id not in (conv.buyer_id, conv.seller_id):
         raise PermissionDenied("You are not a participant of this conversation.")
     return conv
+
+
+def _broadcast_message(conv: Conversation, msg: Message):
+    channel_layer = get_channel_layer()
+    if not channel_layer:
+        return
+    ws_payload = serialize_message_ws(msg)
+    conv_id = str(conv.id)
+    async_to_sync(channel_layer.group_send)(
+        f"chat_{conv_id}",
+        {"type": "chat.message", "message": ws_payload},
+    )
+    for uid in (str(conv.buyer_id), str(conv.seller_id)):
+        async_to_sync(channel_layer.group_send)(
+            f"user_{uid}",
+            {"type": "notify.message", "conversation_id": conv_id, "message": ws_payload},
+        )
 
 
 class ConversationListCreateView(APIView):
@@ -73,10 +91,11 @@ class ConversationListCreateView(APIView):
             default_msg = initial_message or f"Hi! I can help with your request: \"{req_obj.title}\""
 
         if created and default_msg:
-            Message.objects.create(conversation=conv, sender=request.user, body=default_msg)
+            msg = Message.objects.create(conversation=conv, sender=request.user, body=default_msg)
             conv.last_message_preview = default_msg[:240]
             conv.last_message_at = timezone.now()
             conv.save(update_fields=["last_message_preview", "last_message_at"])
+            _broadcast_message(conv, msg)
 
         return Response(
             ConversationSerializer(conv, context={"request": request}).data,
@@ -103,17 +122,8 @@ class ConversationMessagesView(APIView):
         conv.last_message_at = timezone.now()
         conv.save(update_fields=["last_message_preview", "last_message_at"])
 
-        serialized = MessageSerializer(msg, context={"request": request}).data
-
-        # Broadcast to active WebSocket listeners if any
-        channel_layer = get_channel_layer()
-        if channel_layer:
-            async_to_sync(channel_layer.group_send)(
-                f"chat_{conv.id}",
-                {"type": "chat.message", "message": serialized},
-            )
-
-        return Response(serialized, status=status.HTTP_201_CREATED)
+        _broadcast_message(conv, msg)
+        return Response(MessageSerializer(msg, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
 class ConversationMarkReadView(APIView):
@@ -122,4 +132,11 @@ class ConversationMarkReadView(APIView):
     def post(self, request, conversation_id):
         conv = _get_member_conversation(conversation_id, request.user)
         updated = conv.messages.filter(is_read=False).exclude(sender=request.user).update(is_read=True)
+        if updated > 0:
+            channel_layer = get_channel_layer()
+            if channel_layer:
+                async_to_sync(channel_layer.group_send)(
+                    f"chat_{conv.id}",
+                    {"type": "chat.read", "reader_id": str(request.user.id), "conversation_id": str(conv.id)},
+                )
         return Response({"marked_read": updated})

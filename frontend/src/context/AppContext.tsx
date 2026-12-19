@@ -1,9 +1,15 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, clearTokens, getAccessToken, setTokens } from "@/lib/api";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { api, clearTokens, getAccessToken, getWsBaseUrl, setTokens } from "@/lib/api";
 import { COPY, type CopyKey } from "@/lib/i18n";
-import type { Locale, MeUser, MetaPayload } from "@/lib/types";
+import type { ChatMessage, Locale, MeUser, MetaPayload } from "@/lib/types";
+
+export interface IncomingWsNotification {
+  seq: number;
+  conversation_id: string;
+  message: ChatMessage;
+}
 
 interface AppContextValue {
   lang: Locale;
@@ -21,6 +27,7 @@ interface AppContextValue {
   logout: () => void;
   toast: string | null;
   showToast: (msg: string) => void;
+  lastNotification: IncomingWsNotification | null;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -33,6 +40,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [selectedCampus, setSelectedCampusState] = useState<string>("aiu");
   const [unreadChats, setUnreadChats] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [lastNotification, setLastNotification] = useState<IncomingWsNotification | null>(null);
+  const notifSeq = useRef(0);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -44,19 +53,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const setLang = useCallback(
-    (l: Locale) => {
-      setLangState(l);
-      if (typeof window !== "undefined") {
-        localStorage.setItem("cm_lang", l);
-        document.documentElement.lang = l;
-      }
-      if (getAccessToken()) {
-        api.patchMe({ preferred_locale: l }).catch(() => {});
-      }
-    },
-    []
-  );
+  const setLang = useCallback((l: Locale) => {
+    setLangState(l);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("cm_lang", l);
+      document.documentElement.lang = l;
+    }
+    if (getAccessToken()) {
+      api.patchMe({ preferred_locale: l }).catch(() => {});
+    }
+  }, []);
 
   const setSelectedCampus = useCallback((slug: string) => {
     setSelectedCampusState(slug);
@@ -74,7 +80,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const chats = await api.getChats("all");
       setUnreadChats(chats.reduce((acc, c) => acc + (c.unread_count || 0), 0));
     } catch {
-      // ignore background error
+      // ignore
     }
   }, []);
 
@@ -128,6 +134,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshMe().then(() => refreshUnread());
   }, [refreshMe, refreshUnread]);
 
+  // Global per-user WebSocket for real-time unread counts & live chat list updates
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    let ws: WebSocket | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const connect = () => {
+      const token = getAccessToken();
+      if (!alive || !token) return;
+      ws = new WebSocket(`${getWsBaseUrl()}/ws/notifications/?token=${encodeURIComponent(token)}`);
+      ws.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload.type === "new_message" && payload.message) {
+            notifSeq.current += 1;
+            setLastNotification({
+              seq: notifSeq.current,
+              conversation_id: payload.conversation_id,
+              message: payload.message,
+            });
+            refreshUnread();
+          }
+        } catch {
+          // ignore
+        }
+      };
+      ws.onclose = () => {
+        if (alive) {
+          retryTimer = setTimeout(connect, 2500);
+        }
+      };
+    };
+
+    connect();
+    return () => {
+      alive = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      ws?.close();
+    };
+  }, [user?.id, refreshUnread]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const t = useCallback((k: CopyKey) => COPY[lang][k] ?? COPY.en[k], [lang]);
 
   return (
@@ -148,6 +196,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         logout,
         toast,
         showToast,
+        lastNotification,
       }}
     >
       {children}

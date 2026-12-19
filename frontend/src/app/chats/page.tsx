@@ -12,7 +12,7 @@ import type { ChatMessage, Conversation } from "@/lib/types";
 function ChatsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { lang, t, user, authLoading, refreshUnread, showToast } = useApp();
+  const { lang, t, user, authLoading, refreshUnread, showToast, lastNotification } = useApp();
 
   const [roleFilter, setRoleFilter] = useState<"all" | "buying" | "selling">("all");
   const [threads, setThreads] = useState<Conversation[]>([]);
@@ -20,15 +20,24 @@ function ChatsContent() {
   const [mobileOpen, setMobileOpen] = useState(Boolean(searchParams.get("open")));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
+  const [wsConnected, setWsConnected] = useState(false);
+  const [peerTyping, setPeerTyping] = useState(false);
+
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const peerTypingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadThreads = useCallback(async () => {
     if (!user) return;
-    const data = await api.getChats(roleFilter);
-    setThreads(data);
-    if (!activeId && data.length > 0) setActiveId(data[0].id);
-  }, [user, roleFilter, activeId]);
+    try {
+      const data = await api.getChats(roleFilter);
+      setThreads(data);
+      setActiveId((prev) => prev || (data.length > 0 ? data[0].id : null));
+    } catch {
+      // ignore
+    }
+  }, [user, roleFilter]);
 
   useEffect(() => {
     if (!authLoading && !user) router.replace("/auth");
@@ -38,9 +47,19 @@ function ChatsContent() {
     loadThreads();
   }, [loadThreads]);
 
+  // Live thread list refresh whenever a global WS notification arrives (new chats or messages in other threads)
+  useEffect(() => {
+    if (!lastNotification || !user) return;
+    loadThreads();
+  }, [lastNotification, user, loadThreads]);
+
+  // Per-conversation WebSocket with instant messages, typing indicator, read receipts & auto-reconnect
   useEffect(() => {
     if (!activeId || !user) return;
     let alive = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    setPeerTyping(false);
+
     api.getChatMessages(activeId).then((msgs) => {
       if (alive) setMessages(msgs);
     });
@@ -51,31 +70,68 @@ function ChatsContent() {
       }
     });
 
-    // Real-time WebSocket subscription (Channels + JWT)
-    const token = getAccessToken();
-    if (token) {
+    const connectWs = () => {
+      const token = getAccessToken();
+      if (!alive || !token) return;
       const ws = new WebSocket(`${getWsBaseUrl()}/ws/chats/${activeId}/?token=${encodeURIComponent(token)}`);
       wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (!alive) return;
+        setWsConnected(true);
+        ws.send(JSON.stringify({ type: "read" }));
+      };
+
       ws.onmessage = (event) => {
+        if (!alive) return;
         try {
           const payload = JSON.parse(event.data);
           if (payload.type === "message" && payload.message) {
-            setMessages((prev) =>
-              prev.some((m) => m.id === payload.message.id) ? prev : [...prev, payload.message]
+            const incoming: ChatMessage = payload.message;
+            setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
+            setPeerTyping(false);
+            setThreads((prev) =>
+              prev.map((c) =>
+                c.id === activeId
+                  ? { ...c, last_message_preview: incoming.body, last_message_at: incoming.created_at, unread_count: 0 }
+                  : c
+              )
             );
+            // If incoming message is from peer while chat is open, mark read instantaneously
+            if (incoming.sender_id !== user.id && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: "read" }));
+              refreshUnread();
+            }
+          } else if (payload.type === "typing" && payload.sender_id !== user.id) {
+            setPeerTyping(Boolean(payload.is_typing));
+            if (peerTypingTimerRef.current) clearTimeout(peerTypingTimerRef.current);
+            if (payload.is_typing) {
+              peerTypingTimerRef.current = setTimeout(() => setPeerTyping(false), 3000);
+            }
+          } else if (payload.type === "read" && payload.reader_id !== user.id) {
+            setMessages((prev) => prev.map((m) => (m.sender_id === user.id ? { ...m, is_read: true } : m)));
           }
         } catch {
-          // ignore malformed event
+          // ignore malformed payload
         }
       };
-      return () => {
-        alive = false;
-        ws.close();
-        wsRef.current = null;
+
+      ws.onclose = () => {
+        if (!alive) return;
+        setWsConnected(false);
+        retryTimer = setTimeout(connectWs, 2000);
       };
-    }
+    };
+
+    connectWs();
+
     return () => {
       alive = false;
+      setWsConnected(false);
+      if (retryTimer) clearTimeout(retryTimer);
+      if (peerTypingTimerRef.current) clearTimeout(peerTypingTimerRef.current);
+      wsRef.current?.close();
+      wsRef.current = null;
     };
   }, [activeId, user, refreshUnread]);
 
@@ -83,12 +139,36 @@ function ChatsContent() {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, peerTyping]);
+
+  function notifyTyping(isTyping: boolean) {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "typing", is_typing: isTyping }));
+    }
+  }
+
+  function handleDraftChange(val: string) {
+    setDraft(val);
+    notifyTyping(val.trim().length > 0);
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = setTimeout(() => notifyTyping(false), 1800);
+  }
 
   async function sendBody(text: string) {
     const clean = text.trim();
     if (!clean || !activeId) return;
     setDraft("");
+    notifyTyping(false);
+
+    // Primary real-time path: send straight over WebSocket
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "message", body: clean }));
+      return;
+    }
+
+    // Automatic REST fallback if socket is reconnecting
     try {
       const sent = await api.sendChatMessage(activeId, clean);
       setMessages((prev) => (prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]));
@@ -103,7 +183,6 @@ function ChatsContent() {
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
-    // UI UX Pro Max IME-safe Enter guard
     if (e.nativeEvent.isComposing || e.keyCode === 229 || e.repeat) return;
     sendBody(draft);
   }
@@ -169,8 +248,10 @@ function ChatsContent() {
                   <span className="seller-avatar" style={{ width: 38, height: 38, fontSize: "0.78rem" }}>{active.peer.initials}</span>
                   <div>
                     <div style={{ fontWeight: 600, color: "var(--ink)" }}>{active.peer.name}</div>
-                    <div className="mono" style={{ fontSize: "0.72rem", color: "var(--signal-emerald-text)" }}>
-                      ● {t("online")} · {active.peer.university_short || "Bishkek"}
+                    <div className="mono" style={{ fontSize: "0.72rem", color: wsConnected ? "var(--signal-emerald-text)" : "var(--ink-muted)" }}>
+                      {peerTyping
+                        ? (lang === "ru" ? "● Печатает…" : "● Typing…")
+                        : `● ${wsConnected ? `${t("online")} · Live` : "Reconnecting…"} · ${active.peer.university_short || "Bishkek"}`}
                     </div>
                   </div>
                 </div>
@@ -213,12 +294,27 @@ function ChatsContent() {
               ) : null}
 
               <div className="chat-messages" ref={scrollRef}>
-                {messages.map((m) => (
-                  <div key={m.id} className={`msg ${m.sender_id === user?.id ? "msg--me" : "msg--peer"}`}>
-                    <div>{m.body}</div>
-                    <span className="msg-time">{fmtTime(m.created_at)}</span>
+                {messages.map((m) => {
+                  const isMe = m.sender_id === user?.id;
+                  return (
+                    <div key={m.id} className={`msg ${isMe ? "msg--me" : "msg--peer"}`}>
+                      <div>{m.body}</div>
+                      <span className="msg-time">
+                        {fmtTime(m.created_at)}
+                        {isMe && (
+                          <span style={{ marginLeft: 6, color: m.is_read ? "var(--signal-emerald-bright)" : "inherit" }}>
+                            {m.is_read ? "✓✓" : "✓"}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+                {peerTyping && (
+                  <div className="msg msg--peer" style={{ fontStyle: "italic", color: "var(--ink-muted)" }}>
+                    {lang === "ru" ? "Печатает…" : "Typing…"}
                   </div>
-                ))}
+                )}
               </div>
 
               <div className="chat-quick-replies">
@@ -231,7 +327,7 @@ function ChatsContent() {
                 <textarea
                   rows={1}
                   value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
+                  onChange={(e) => handleDraftChange(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={t("typeMessage")}
                   aria-label={t("typeMessage")}
