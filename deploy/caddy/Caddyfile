@@ -1,0 +1,112 @@
+{
+	email {$ACME_EMAIL:admin@campusmarket.kg}
+	order rate_limit first
+	order coraza_waf after rate_limit
+}
+
+{$DOMAIN:campus-market.duckdns.org} {
+	encode zstd gzip
+
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+		format json
+	}
+
+	# Block sensitive dotfiles, VCS metadata, and database files immediately
+	@forbidden {
+		path /.env* /.git* /.htaccess* /*.sqlite3 /*.sql /*.bak /wp-login.php /wp-admin* /xmlrpc.php
+	}
+	respond @forbidden 404
+
+	# L7 Anti-DDoS & Brute-Force Rate Limiting (100% free via caddy-ratelimit)
+	rate_limit {
+		zone auth_zone {
+			match {
+				path /api/v1/auth/*
+			}
+			key {client_ip}
+			events 15
+			window 1m
+		}
+		zone api_zone {
+			match {
+				path /api/* /ws/*
+			}
+			key {client_ip}
+			events 150
+			window 1m
+		}
+		zone global_zone {
+			key {client_ip}
+			events 300
+			window 1m
+		}
+	}
+
+	# Free OWASP CRS WAF (Coraza) — inspects requests before routing to backend/frontend
+	coraza_waf {
+		load_owasp_crs
+		directives `
+			Include @coraza.conf-recommended
+			SecRuleEngine On
+			SecRequestBodyLimit 12582912
+			SecRequestBodyNoFilesLimit 131072
+			SecAuditEngine RelevantOnly
+			SecAuditLog /var/log/caddy/coraza-audit.log
+			SecAuditLogFormat JSON
+			Include @crs-setup.conf.example
+			Include @owasp_crs/*.conf
+			# Bypass WAF body/rule inspection for WebSocket upgrades, static assets, and healthcheck
+			SecRule REQUEST_URI "@rx ^/(ws/|media/|static/|_next/static/|api/v1/health/?$)" "id:100100,phase:1,pass,nolog,ctl:ruleEngine=Off"
+		`
+	}
+
+	# Global Security Headers
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+		-X-Powered-By
+	}
+
+	# Serve user-uploaded photos safely from read-only volume (sandboxed CSP + nosniff)
+	handle_path /media/* {
+		root * /srv/media
+		header Content-Security-Policy "default-src 'none'; sandbox"
+		header X-Content-Type-Options "nosniff"
+		header Cache-Control "public, max-age=604800"
+		file_server
+	}
+
+	# Serve Django Admin static files from read-only volume
+	handle_path /static/* {
+		root * /srv/static
+		header Cache-Control "public, max-age=2592000, immutable"
+		file_server
+	}
+
+	# Backend API, WebSockets (WSS), and non-default Django Admin path
+	@backend_routes {
+		path /api/* /ws/* /{$ADMIN_URL_SLUG:campus-admin-panel}/*
+	}
+	handle @backend_routes {
+		reverse_proxy backend:8000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# Next.js Frontend (everything else)
+	handle {
+		reverse_proxy frontend:3000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}

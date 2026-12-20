@@ -31,6 +31,7 @@ export interface MetaPayload {
   deal_types: { id: DealType; en: string; ru: string }[];
   conditions: { id: Condition; en: string; ru: string }[];
   book_languages: { id: string; en: string; ru: string }[];
+  auth?: { google_client_id: string; telegram_bot_username: string };
   support: { phone: string; tel: string; whatsapp_url: string };
 }
 

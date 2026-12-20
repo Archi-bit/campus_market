@@ -30,10 +30,17 @@ class CampusMarketSecurityAndAPITests(APITestCase):
             u.save(update_fields=["password"])
 
     def test_meta_endpoint_returns_universities_categories_and_support(self):
+        health = self.client.get("/api/v1/health/")
+        self.assertEqual(health.status_code, status.HTTP_200_OK)
+        self.assertEqual(health.data["status"], "ok")
+        self.assertEqual(health.data["db"], "ok")
+        self.assertEqual(health.data["cache"], "ok")
+
         res = self.client.get("/api/v1/meta/")
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(res.data["universities"]), 5)
         self.assertEqual(len(res.data["categories"]), 6)
+        self.assertIn("auth", res.data)
         self.assertEqual(res.data["support"]["phone"], "+996 709 92 82 35")
         self.assertEqual(res.data["support"]["whatsapp_url"], "https://wa.me/996709928235")
 

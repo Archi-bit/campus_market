@@ -8,7 +8,6 @@ import uuid
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.core.cache import cache
-from django.core.mail import send_mail
 from django.shortcuts import get_object_or_404
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
@@ -21,6 +20,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.universities.models import University
 
+from .email_utils import send_verification_otp_email
 from .models import User
 from .serializers import (
     ChangePasswordSerializer,
@@ -94,16 +94,7 @@ def _issue_email_otp(user: User, email: str) -> str:
         {"email": email, "code": otp, "attempts": 0},
         timeout=OTP_TTL_SECONDS,
     )
-    send_mail(
-        subject="Campus Market — Student Email Verification Code",
-        message=(
-            f"Your Campus Market verification code is: {otp}\n\n"
-            "This code expires in 10 minutes. If you did not request it, please ignore this email."
-        ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[email],
-        fail_silently=True,
-    )
+    send_verification_otp_email(email, otp)
     return otp
 
 

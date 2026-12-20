@@ -1,0 +1,20 @@
+[DEFAULT]
+bantime  = 1h
+findtime = 2m
+maxretry = 5
+banaction = ufw
+
+[sshd]
+enabled = true
+port    = ssh
+maxretry = 5
+bantime  = 2h
+
+[caddy-waf]
+enabled  = true
+filter   = caddy-waf
+port     = http,https
+logpath  = /var/log/caddy/access.log
+maxretry = 15
+findtime = 2m
+bantime  = 1h

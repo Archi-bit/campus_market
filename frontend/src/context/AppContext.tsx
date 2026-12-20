@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, clearTokens, getAccessToken, getWsBaseUrl, setTokens } from "@/lib/api";
 import { COPY, type CopyKey } from "@/lib/i18n";
+import { initFrontendMonitoring } from "@/lib/sentry";
 import type { ChatMessage, Locale, MeUser, MetaPayload } from "@/lib/types";
 
 export interface IncomingWsNotification {
@@ -121,6 +122,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    initFrontendMonitoring();
     if (typeof window !== "undefined") {
       const savedLang = localStorage.getItem("cm_lang");
       if (savedLang === "en" || savedLang === "ru") {
