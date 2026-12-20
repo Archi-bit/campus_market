@@ -24,6 +24,7 @@ class ReportSerializer(serializers.ModelSerializer):
 
 class ReportCreateView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "reports"
 
     def post(self, request):
         serializer = ReportSerializer(data=request.data)

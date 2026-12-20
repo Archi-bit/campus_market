@@ -3,7 +3,17 @@ from rest_framework import serializers
 from apps.accounts.serializers import PublicUserSerializer
 from apps.universities.models import Category, University
 
+from .image_utils import validate_and_sanitize_image
 from .models import Listing, ListingImage, StudentRequest
+
+ALLOWED_SAMPLE_PHOTOS = {
+    "calculus-textbook.jpg",
+    "dorm-desk-lamp.jpg",
+    "campus-hoodie.jpg",
+    "student-laptop.jpg",
+    "physics-notes.jpg",
+    "wireless-earbuds.jpg",
+}
 
 
 class ListingImageSerializer(serializers.ModelSerializer):
@@ -106,55 +116,49 @@ class ListingSerializer(serializers.ModelSerializer):
             attrs["price_kgs"] = 0
         elif deal_type == "swap":
             attrs["price_kgs"] = None
+
+        # Validate and sanitize any uploaded files BEFORE persisting anything to DB
+        request = self.context.get("request")
+        if request is not None:
+            uploaded_files = request.FILES.getlist("uploaded_images") or request.FILES.getlist("images")
+            if len(uploaded_files) > 6:
+                raise serializers.ValidationError({"uploaded_images": "Maximum 6 images are allowed per listing."})
+            sanitized = [validate_and_sanitize_image(f) for f in uploaded_files]
+            self._sanitized_images = sanitized
+        else:
+            self._sanitized_images = []
         return attrs
 
     def create(self, validated_data):
         sample_photo = validated_data.pop("sample_photo", "")
         request = self.context["request"]
+        sanitized_files = getattr(self, "_sanitized_images", [])
         listing = Listing.objects.create(seller=request.user, **validated_data)
 
-        uploaded_files = request.FILES.getlist("uploaded_images") or request.FILES.getlist("images")
-        for idx, file_obj in enumerate(uploaded_files[:6]):
-            ListingImage.objects.create(listing=listing, image=file_obj, sort_order=idx)
+        for idx, clean_file in enumerate(sanitized_files[:6]):
+            ListingImage.objects.create(listing=listing, image=clean_file, sort_order=idx)
 
-        if not uploaded_files and sample_photo:
-            allowed = {
-                "calculus-textbook.jpg",
-                "dorm-desk-lamp.jpg",
-                "campus-hoodie.jpg",
-                "student-laptop.jpg",
-                "physics-notes.jpg",
-                "wireless-earbuds.jpg",
-            }
+        if not sanitized_files and sample_photo:
             fname = sample_photo.split("/")[-1]
-            if fname in allowed:
+            if fname in ALLOWED_SAMPLE_PHOTOS:
                 ListingImage.objects.create(listing=listing, image=f"listings/{fname}", sort_order=0)
 
         return listing
 
     def update(self, instance, validated_data):
         sample_photo = validated_data.pop("sample_photo", "")
-        request = self.context["request"]
+        sanitized_files = getattr(self, "_sanitized_images", [])
         for attr, val in validated_data.items():
             setattr(instance, attr, val)
         instance.save()
 
-        uploaded_files = request.FILES.getlist("uploaded_images") or request.FILES.getlist("images")
-        if uploaded_files:
+        if sanitized_files:
             instance.images.all().delete()
-            for idx, file_obj in enumerate(uploaded_files[:6]):
-                ListingImage.objects.create(listing=instance, image=file_obj, sort_order=idx)
+            for idx, clean_file in enumerate(sanitized_files[:6]):
+                ListingImage.objects.create(listing=instance, image=clean_file, sort_order=idx)
         elif sample_photo:
             fname = sample_photo.split("/")[-1]
-            allowed = {
-                "calculus-textbook.jpg",
-                "dorm-desk-lamp.jpg",
-                "campus-hoodie.jpg",
-                "student-laptop.jpg",
-                "physics-notes.jpg",
-                "wireless-earbuds.jpg",
-            }
-            if fname in allowed:
+            if fname in ALLOWED_SAMPLE_PHOTOS:
                 instance.images.all().delete()
                 ListingImage.objects.create(listing=instance, image=f"listings/{fname}", sort_order=0)
         return instance

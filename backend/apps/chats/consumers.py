@@ -1,10 +1,16 @@
 import json
+import time
+from collections import deque
 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 from django.utils import timezone
 
 from .models import Conversation, Message
+
+MAX_MESSAGE_LENGTH = 2000
+WS_RATE_LIMIT_MAX_MSGS = 20
+WS_RATE_LIMIT_WINDOW_SEC = 10.0
 
 
 def serialize_message_ws(msg: Message) -> dict:
@@ -26,6 +32,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def connect(self):
         self.conversation_id = str(self.scope["url_route"]["kwargs"]["conversation_id"])
         self.room_group_name = f"chat_{self.conversation_id}"
+        self._msg_timestamps: deque[float] = deque()
         user = self.scope.get("user")
 
         if not user or not user.is_authenticated:
@@ -45,8 +52,17 @@ class ChatConsumer(AsyncWebsocketConsumer):
         if hasattr(self, "room_group_name"):
             await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
 
+    def _allow_message_rate(self) -> bool:
+        now = time.monotonic()
+        while self._msg_timestamps and now - self._msg_timestamps[0] > WS_RATE_LIMIT_WINDOW_SEC:
+            self._msg_timestamps.popleft()
+        if len(self._msg_timestamps) >= WS_RATE_LIMIT_MAX_MSGS:
+            return False
+        self._msg_timestamps.append(now)
+        return True
+
     async def receive(self, text_data=None, bytes_data=None):
-        if not text_data:
+        if not text_data or len(text_data) > 8192:
             return
         try:
             payload = json.loads(text_data)
@@ -78,6 +94,16 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
         body = (payload.get("body") or "").strip()
         if not body:
+            return
+        if len(body) > MAX_MESSAGE_LENGTH:
+            await self.send(
+                text_data=json.dumps(
+                    {"type": "error", "detail": f"Message cannot exceed {MAX_MESSAGE_LENGTH} characters."}
+                )
+            )
+            return
+        if not self._allow_message_rate():
+            await self.send(text_data=json.dumps({"type": "error", "detail": "Too many messages. Please slow down."}))
             return
 
         msg_data, member_ids = await self._save_message(self.conversation_id, user_id, body)

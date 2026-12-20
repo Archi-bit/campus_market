@@ -2,21 +2,22 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: campus_market
-      POSTGRES_USER: campus
-      POSTGRES_PASSWORD: campus_dev_password
+      POSTGRES_DB: ${POSTGRES_DB:-campus_market}
+      POSTGRES_USER: ${POSTGRES_USER:-campus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campus_dev_password}
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U campus -d campus_market"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-campus} -d ${POSTGRES_DB:-campus_market}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-campus_dev_redis}"]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-campus_dev_redis}", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -26,12 +27,24 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DEBUG: "True"
-      SECRET_KEY: "campus-market-docker-dev-secret-key"
-      ALLOWED_HOSTS: "localhost,127.0.0.1,backend"
-      DATABASE_URL: "postgres://campus:campus_dev_password@postgres:5432/campus_market"
-      REDIS_URL: "redis://redis:6379/0"
-      CORS_ALLOWED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
+      DEBUG: "${DEBUG:-False}"
+      SECRET_KEY: "${SECRET_KEY:?Set a strong SECRET_KEY in .env}"
+      ADMIN_URL: "${ADMIN_URL:-campus-admin-panel/}"
+      ALLOWED_HOSTS: "${ALLOWED_HOSTS:-localhost,127.0.0.1,backend}"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-campus}:${POSTGRES_PASSWORD:-campus_dev_password}@postgres:5432/${POSTGRES_DB:-campus_market}"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:-campus_dev_redis}@redis:6379/0"
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}"
+      CSRF_TRUSTED_ORIGINS: "${CSRF_TRUSTED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}"
+      SECURE_SSL_REDIRECT: "${SECURE_SSL_REDIRECT:-False}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}"
+      EMAIL_BACKEND: "${EMAIL_BACKEND:-django.core.mail.backends.console.EmailBackend}"
+      EMAIL_HOST: "${EMAIL_HOST:-}"
+      EMAIL_PORT: "${EMAIL_PORT:-587}"
+      EMAIL_USE_TLS: "${EMAIL_USE_TLS:-True}"
+      EMAIL_HOST_USER: "${EMAIL_HOST_USER:-}"
+      EMAIL_HOST_PASSWORD: "${EMAIL_HOST_PASSWORD:-}"
+      DEFAULT_FROM_EMAIL: "${DEFAULT_FROM_EMAIL:-no-reply@campusmarket.kg}"
     volumes:
       - backend_media:/app/media
     depends_on:
@@ -44,14 +57,14 @@ services:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: "http://localhost:8000"
-        NEXT_PUBLIC_WS_URL: "ws://localhost:8000"
+        NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8000}"
+        NEXT_PUBLIC_WS_URL: "${NEXT_PUBLIC_WS_URL:-ws://localhost:8000}"
     ports:
       - "3000:3000"
     environment:
       INTERNAL_API_URL: "http://backend:8000"
-      NEXT_PUBLIC_API_URL: "http://localhost:8000"
-      NEXT_PUBLIC_WS_URL: "ws://localhost:8000"
+      NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:8000}"
+      NEXT_PUBLIC_WS_URL: "${NEXT_PUBLIC_WS_URL:-ws://localhost:8000}"
     depends_on:
       - backend
 

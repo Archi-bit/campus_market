@@ -1,5 +1,8 @@
+import secrets
+
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
+from django.core.cache import cache
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -9,11 +12,14 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.listings.image_utils import validate_and_sanitize_image
 from apps.listings.models import Listing, StudentRequest
 
-from .consumers import serialize_message_ws
+from .consumers import MAX_MESSAGE_LENGTH, serialize_message_ws
 from .models import Conversation, Message
 from .serializers import ConversationSerializer, MessageSerializer, StartConversationSerializer
+
+WS_TICKET_TTL_SECONDS = 30
 
 
 def _get_member_conversation(conv_id, user):
@@ -45,6 +51,20 @@ def _broadcast_message(conv: Conversation, msg: Message):
         )
 
 
+class WebSocketTicketView(APIView):
+    """
+    Issue a short-lived (30s) single-use WebSocket ticket authenticated via Authorization header.
+    Prevents long-lived JWT access tokens from appearing in WebSocket query strings or proxy logs.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        ticket = secrets.token_urlsafe(32)
+        cache.set(f"ws_ticket:{ticket}", str(request.user.id), timeout=WS_TICKET_TTL_SECONDS)
+        return Response({"ticket": ticket, "expires_in": WS_TICKET_TTL_SECONDS}, status=status.HTTP_201_CREATED)
+
+
 class ConversationListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -67,10 +87,10 @@ class ConversationListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         listing_id = serializer.validated_data.get("listing_id")
         request_id = serializer.validated_data.get("request_id")
-        initial_message = (serializer.validated_data.get("initial_message") or "").strip()
+        initial_message = (serializer.validated_data.get("initial_message") or "").strip()[:MAX_MESSAGE_LENGTH]
 
         if listing_id:
-            listing = get_object_or_404(Listing, id=listing_id)
+            listing = get_object_or_404(Listing.objects.exclude(status="archived"), id=listing_id)
             if listing.seller_id == request.user.id:
                 return Response({"detail": "Cannot start a chat with yourself."}, status=status.HTTP_400_BAD_REQUEST)
             conv, created = Conversation.objects.get_or_create(
@@ -113,11 +133,19 @@ class ConversationMessagesView(APIView):
     def post(self, request, conversation_id):
         conv = _get_member_conversation(conversation_id, request.user)
         body = (request.data.get("body") or "").strip()
-        attachment = request.FILES.get("attachment")
-        if not body and not attachment:
-            return Response({"detail": "Message body is required."}, status=status.HTTP_400_BAD_REQUEST)
+        raw_attachment = request.FILES.get("attachment")
 
-        msg = Message.objects.create(conversation=conv, sender=request.user, body=body, attachment=attachment)
+        if not body and not raw_attachment:
+            return Response({"detail": "Message body is required."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(body) > MAX_MESSAGE_LENGTH:
+            return Response(
+                {"detail": f"Message cannot exceed {MAX_MESSAGE_LENGTH} characters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        clean_attachment = validate_and_sanitize_image(raw_attachment) if raw_attachment else None
+
+        msg = Message.objects.create(conversation=conv, sender=request.user, body=body, attachment=clean_attachment)
         conv.last_message_preview = (body or "[Photo]")[:240]
         conv.last_message_at = timezone.now()
         conv.save(update_fields=["last_message_preview", "last_message_at"])

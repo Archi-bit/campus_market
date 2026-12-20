@@ -53,6 +53,8 @@ export interface MeUser {
   full_name: string;
   name: string;
   initials: string;
+  role?: "student" | "moderator" | "admin";
+  is_staff?: boolean;
   avatar_url: string;
   telegram_username: string;
   university_slug: string | null;

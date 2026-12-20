@@ -26,6 +26,11 @@ export function getAccessToken(): string | null {
   return localStorage.getItem(ACCESS_KEY);
 }
 
+export function getRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(REFRESH_KEY);
+}
+
 export function setTokens(access: string, refresh?: string) {
   if (typeof window === "undefined") return;
   localStorage.setItem(ACCESS_KEY, access);
@@ -88,7 +93,7 @@ export async function apiFetch<T>(
 
   const res = await fetch(`${getApiOrigin()}/api/v1${path}`, { ...options, headers });
 
-  if (res.status === 401 && retryOn401) {
+  if (res.status === 401 && retryOn401 && !path.startsWith("/auth/login")) {
     const refreshed = await tryRefreshToken();
     if (refreshed) {
       return apiFetch<T>(path, options, false);
@@ -115,20 +120,66 @@ export async function apiFetch<T>(
   return res.json();
 }
 
+export interface AuthResponse {
+  access: string;
+  refresh: string;
+  needs_onboarding: boolean;
+  user: MeUser;
+  verification_sent?: boolean;
+  dev_verification_code?: string;
+}
+
 export const api = {
   getMeta: () => apiFetch<MetaPayload>("/meta/"),
 
-  authGmail: (email: string) =>
-    apiFetch<{ access: string; refresh: string; needs_onboarding: boolean; user: MeUser }>(
-      "/auth/gmail/",
-      { method: "POST", body: JSON.stringify({ email }) }
+  authRegister: (payload: {
+    email: string;
+    password: string;
+    password_confirm: string;
+    full_name?: string;
+    university_slug?: string | null;
+  }) =>
+    apiFetch<AuthResponse>("/auth/register/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  authLogin: (email: string, password: string) =>
+    apiFetch<AuthResponse>(
+      "/auth/login/",
+      { method: "POST", body: JSON.stringify({ email, password }) },
+      false
     ),
 
+  authLogout: async () => {
+    const refresh = getRefreshToken();
+    if (refresh && getAccessToken()) {
+      try {
+        await apiFetch("/auth/logout/", { method: "POST", body: JSON.stringify({ refresh }) }, false);
+      } catch {
+        // ignore network/expired token errors on logout
+      }
+    }
+    clearTokens();
+  },
+
+  changePassword: (current_password: string, new_password: string, new_password_confirm: string) =>
+    apiFetch<{ detail: string }>("/auth/change-password/", {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password, new_password_confirm }),
+    }),
+
+  authGoogle: (id_token: string) =>
+    apiFetch<AuthResponse>("/auth/google/", {
+      method: "POST",
+      body: JSON.stringify({ id_token }),
+    }),
+
   authTelegram: (payload: Record<string, unknown> = {}) =>
-    apiFetch<{ access: string; refresh: string; needs_onboarding: boolean; user: MeUser }>(
-      "/auth/telegram/",
-      { method: "POST", body: JSON.stringify(payload) }
-    ),
+    apiFetch<AuthResponse>("/auth/telegram/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 
   completeOnboarding: (university_slug: string, full_name?: string) =>
     apiFetch<{ needs_onboarding: boolean; user: MeUser }>("/auth/onboarding/", {
@@ -136,11 +187,14 @@ export const api = {
       body: JSON.stringify({ university_slug, full_name }),
     }),
 
-  verifyUniversityEmail: (email: string) =>
-    apiFetch<{ user: MeUser }>("/auth/verify-email/", {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    }),
+  verifyUniversityEmail: (email: string, code?: string) =>
+    apiFetch<{ status: "code_sent" | "verified"; email?: string; dev_code?: string; user?: MeUser }>(
+      "/auth/verify-email/",
+      {
+        method: "POST",
+        body: JSON.stringify(code ? { email, code } : { email }),
+      }
+    ),
 
   getMe: () => apiFetch<MeUser>("/me/"),
   patchMe: (data: Partial<{ full_name: string; preferred_locale: string; university_slug: string }>) =>
@@ -200,6 +254,9 @@ export const api = {
     apiFetch<{ is_favorited: boolean }>(`/favorites/${listingId}/`, { method: "POST" }),
   removeFavorite: (listingId: string) =>
     apiFetch<{ is_favorited: boolean }>(`/favorites/${listingId}/`, { method: "DELETE" }),
+
+  getWsTicket: () =>
+    apiFetch<{ ticket: string; expires_in: number }>("/chats/ws-ticket/", { method: "POST" }),
 
   getChats: (role = "all") => apiFetch<Conversation[]>(`/chats/?role=${encodeURIComponent(role)}`),
   startChat: (payload: { listing_id?: string; request_id?: string; initial_message?: string }) =>

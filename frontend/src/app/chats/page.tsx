@@ -70,57 +70,67 @@ function ChatsContent() {
       }
     });
 
-    const connectWs = () => {
-      const token = getAccessToken();
-      if (!alive || !token) return;
-      const ws = new WebSocket(`${getWsBaseUrl()}/ws/chats/${activeId}/?token=${encodeURIComponent(token)}`);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
+    const connectWs = async () => {
+      if (!alive || !getAccessToken()) return;
+      try {
+        const { ticket } = await api.getWsTicket();
         if (!alive) return;
-        setWsConnected(true);
-        ws.send(JSON.stringify({ type: "read" }));
-      };
+        const ws = new WebSocket(`${getWsBaseUrl()}/ws/chats/${activeId}/?ticket=${encodeURIComponent(ticket)}`);
+        wsRef.current = ws;
 
-      ws.onmessage = (event) => {
-        if (!alive) return;
-        try {
-          const payload = JSON.parse(event.data);
-          if (payload.type === "message" && payload.message) {
-            const incoming: ChatMessage = payload.message;
-            setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
-            setPeerTyping(false);
-            setThreads((prev) =>
-              prev.map((c) =>
-                c.id === activeId
-                  ? { ...c, last_message_preview: incoming.body, last_message_at: incoming.created_at, unread_count: 0 }
-                  : c
-              )
-            );
-            // If incoming message is from peer while chat is open, mark read instantaneously
-            if (incoming.sender_id !== user.id && ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: "read" }));
-              refreshUnread();
+        ws.onopen = () => {
+          if (!alive) return;
+          setWsConnected(true);
+          ws.send(JSON.stringify({ type: "read" }));
+        };
+
+        ws.onmessage = (event) => {
+          if (!alive) return;
+          try {
+            const payload = JSON.parse(event.data);
+            if (payload.type === "message" && payload.message) {
+              const incoming: ChatMessage = payload.message;
+              setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
+              setPeerTyping(false);
+              setThreads((prev) =>
+                prev.map((c) =>
+                  c.id === activeId
+                    ? { ...c, last_message_preview: incoming.body, last_message_at: incoming.created_at, unread_count: 0 }
+                    : c
+                )
+              );
+              // If incoming message is from peer while chat is open, mark read instantaneously
+              if (incoming.sender_id !== user.id && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: "read" }));
+                refreshUnread();
+              }
+            } else if (payload.type === "typing" && payload.sender_id !== user.id) {
+              setPeerTyping(Boolean(payload.is_typing));
+              if (peerTypingTimerRef.current) clearTimeout(peerTypingTimerRef.current);
+              if (payload.is_typing) {
+                peerTypingTimerRef.current = setTimeout(() => setPeerTyping(false), 3000);
+              }
+            } else if (payload.type === "read" && payload.reader_id !== user.id) {
+              setMessages((prev) => prev.map((m) => (m.sender_id === user.id ? { ...m, is_read: true } : m)));
+            } else if (payload.type === "error" && payload.detail) {
+              showToast(String(payload.detail));
             }
-          } else if (payload.type === "typing" && payload.sender_id !== user.id) {
-            setPeerTyping(Boolean(payload.is_typing));
-            if (peerTypingTimerRef.current) clearTimeout(peerTypingTimerRef.current);
-            if (payload.is_typing) {
-              peerTypingTimerRef.current = setTimeout(() => setPeerTyping(false), 3000);
-            }
-          } else if (payload.type === "read" && payload.reader_id !== user.id) {
-            setMessages((prev) => prev.map((m) => (m.sender_id === user.id ? { ...m, is_read: true } : m)));
+          } catch {
+            // ignore malformed payload
           }
-        } catch {
-          // ignore malformed payload
-        }
-      };
+        };
 
-      ws.onclose = () => {
-        if (!alive) return;
-        setWsConnected(false);
-        retryTimer = setTimeout(connectWs, 2000);
-      };
+        ws.onclose = () => {
+          if (!alive) return;
+          setWsConnected(false);
+          retryTimer = setTimeout(connectWs, 2500);
+        };
+      } catch {
+        if (alive) {
+          setWsConnected(false);
+          retryTimer = setTimeout(connectWs, 3500);
+        }
+      }
     };
 
     connectWs();
@@ -326,6 +336,7 @@ function ChatsContent() {
               <form className="chat-composer" onSubmit={(e) => { e.preventDefault(); sendBody(draft); }}>
                 <textarea
                   rows={1}
+                  maxLength={2000}
                   value={draft}
                   onChange={(e) => handleDraftChange(e.target.value)}
                   onKeyDown={handleKeyDown}

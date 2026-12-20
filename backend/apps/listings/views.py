@@ -2,17 +2,28 @@ from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, status
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.accounts.permissions import IsListingOwnerOrAdmin
 from apps.accounts.serializers import PublicUserSerializer
+from apps.chats.models import Conversation
 
 from .models import Favorite, Listing, StudentRequest
 from .serializers import ListingSerializer, ListingStatusSerializer, StudentRequestSerializer
+
+
+def _apply_archive_visibility(qs, user):
+    """Hide archived listings from everyone except their owner or staff."""
+    if user and user.is_authenticated:
+        if user.is_staff or user.is_superuser:
+            return qs
+        return qs.filter(~Q(status="archived") | Q(seller=user))
+    return qs.exclude(status="archived")
 
 
 class ListingListCreateView(generics.ListCreateAPIView):
@@ -25,6 +36,7 @@ class ListingListCreateView(generics.ListCreateAPIView):
             Listing.objects.select_related("seller", "seller__university", "category", "university")
             .prefetch_related("images", "favorited_by", "reviews")
         )
+        qs = _apply_archive_visibility(qs, self.request.user)
         params = self.request.query_params
         status_param = params.get("status", "active")
         if status_param != "all":
@@ -84,15 +96,16 @@ class ListingListCreateView(generics.ListCreateAPIView):
 
 class ListingDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ListingSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAuthenticatedOrReadOnly, IsListingOwnerOrAdmin]
     parser_classes = [JSONParser, MultiPartParser, FormParser]
     lookup_field = "id"
 
     def get_queryset(self):
-        return (
+        qs = (
             Listing.objects.select_related("seller", "seller__university", "category", "university")
             .prefetch_related("images", "favorited_by", "reviews")
         )
+        return _apply_archive_visibility(qs, self.request.user)
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -101,24 +114,24 @@ class ListingDetailView(generics.RetrieveUpdateDestroyAPIView):
         return Response(self.get_serializer(instance).data)
 
     def perform_update(self, serializer):
-        if serializer.instance.seller_id != self.request.user.id:
+        if serializer.instance.seller_id != self.request.user.id and not self.request.user.is_staff:
             raise PermissionDenied("Only the seller can edit this listing.")
         serializer.save()
 
     def perform_destroy(self, instance):
-        if instance.seller_id != self.request.user.id:
+        if instance.seller_id != self.request.user.id and not self.request.user.is_staff:
             raise PermissionDenied("Only the seller can delete this listing.")
         instance.delete()
 
 
 class ListingStatusView(APIView):
-    """Seller updates listing status (Active / Reserved / Sold / Archived) and optional buyer from chats."""
+    """Seller updates listing status (Active / Reserved / Sold / Archived) and optional verified chat buyer."""
 
     permission_classes = [IsAuthenticated]
 
     def post(self, request, id):
         listing = get_object_or_404(Listing, id=id)
-        if listing.seller_id != request.user.id:
+        if listing.seller_id != request.user.id and not request.user.is_staff:
             raise PermissionDenied("Only the seller can change listing status.")
 
         serializer = ListingStatusSerializer(data=request.data)
@@ -130,8 +143,20 @@ class ListingStatusView(APIView):
         if new_status == "sold":
             listing.sold_at = timezone.now()
             if buyer_id:
-                buyer = User.objects.filter(id=buyer_id).first()
-                listing.sold_to_user = buyer
+                if str(buyer_id) == str(listing.seller_id):
+                    raise ValidationError({"sold_to_user_id": "Seller cannot mark themselves as the buyer."})
+                has_chat = Conversation.objects.filter(
+                    listing=listing,
+                    buyer_id=buyer_id,
+                    seller_id=listing.seller_id,
+                ).exists()
+                if not has_chat:
+                    raise ValidationError(
+                        {"sold_to_user_id": "Confirmed buyer must be a user who chatted about this listing."}
+                    )
+                listing.sold_to_user = User.objects.filter(id=buyer_id).first()
+            else:
+                listing.sold_to_user = None
         else:
             listing.sold_at = None
             listing.sold_to_user = None
@@ -146,7 +171,7 @@ class ListingBuyersView(APIView):
 
     def get(self, request, id):
         listing = get_object_or_404(Listing, id=id)
-        if listing.seller_id != request.user.id:
+        if listing.seller_id != request.user.id and not request.user.is_staff:
             raise PermissionDenied("Only the seller can view listing buyers.")
         buyers = User.objects.filter(buying_conversations__listing=listing).distinct()
         return Response(PublicUserSerializer(buyers, many=True).data)
@@ -199,6 +224,7 @@ class FavoriteListView(generics.ListAPIView):
     def get_queryset(self):
         return (
             Listing.objects.filter(favorited_by__user=self.request.user)
+            .exclude(status="archived")
             .select_related("seller", "seller__university", "category", "university")
             .prefetch_related("images", "favorited_by", "reviews")
             .order_by("-favorited_by__created_at")
@@ -209,7 +235,7 @@ class FavoriteToggleView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, listing_id):
-        listing = get_object_or_404(Listing, id=listing_id)
+        listing = get_object_or_404(_apply_archive_visibility(Listing.objects.all(), request.user), id=listing_id)
         Favorite.objects.get_or_create(user=request.user, listing=listing)
         return Response({"is_favorited": True, "listing_id": str(listing.id)}, status=status.HTTP_201_CREATED)
 

@@ -115,7 +115,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(() => {
-    clearTokens();
+    api.authLogout().catch(() => clearTokens());
     setUser(null);
     setUnreadChats(0);
   }, []);
@@ -134,38 +134,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshMe().then(() => refreshUnread());
   }, [refreshMe, refreshUnread]);
 
-  // Global per-user WebSocket for real-time unread counts & live chat list updates
+  // Global per-user WebSocket authenticated via single-use short-lived ticket (no JWT in URL!)
   useEffect(() => {
     if (!user) return;
     let alive = true;
     let ws: WebSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const connect = () => {
-      const token = getAccessToken();
-      if (!alive || !token) return;
-      ws = new WebSocket(`${getWsBaseUrl()}/ws/notifications/?token=${encodeURIComponent(token)}`);
-      ws.onmessage = (event) => {
-        try {
-          const payload = JSON.parse(event.data);
-          if (payload.type === "new_message" && payload.message) {
-            notifSeq.current += 1;
-            setLastNotification({
-              seq: notifSeq.current,
-              conversation_id: payload.conversation_id,
-              message: payload.message,
-            });
-            refreshUnread();
+    const connect = async () => {
+      if (!alive || !getAccessToken()) return;
+      try {
+        const { ticket } = await api.getWsTicket();
+        if (!alive) return;
+        ws = new WebSocket(`${getWsBaseUrl()}/ws/notifications/?ticket=${encodeURIComponent(ticket)}`);
+        ws.onmessage = (event) => {
+          try {
+            const payload = JSON.parse(event.data);
+            if (payload.type === "new_message" && payload.message) {
+              notifSeq.current += 1;
+              setLastNotification({
+                seq: notifSeq.current,
+                conversation_id: payload.conversation_id,
+                message: payload.message,
+              });
+              refreshUnread();
+            }
+          } catch {
+            // ignore
           }
-        } catch {
-          // ignore
-        }
-      };
-      ws.onclose = () => {
+        };
+        ws.onclose = () => {
+          if (alive) {
+            retryTimer = setTimeout(connect, 2500);
+          }
+        };
+      } catch {
         if (alive) {
-          retryTimer = setTimeout(connect, 2500);
+          retryTimer = setTimeout(connect, 3500);
         }
-      };
+      }
     };
 
     connect();

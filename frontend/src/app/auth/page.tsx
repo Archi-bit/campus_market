@@ -7,10 +7,17 @@ import { SupportStrip } from "@/components/SupportStrip";
 import { useApp } from "@/context/AppContext";
 import { api } from "@/lib/api";
 
+type AuthMode = "login" | "register";
+
 export default function AuthPage() {
   const router = useRouter();
-  const { lang, setLang, t, meta, loginWithTokens, logout } = useApp();
+  const { lang, setLang, t, meta, loginWithTokens, logout, showToast } = useApp();
+  const [mode, setMode] = useState<AuthMode>("login");
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordConfirm, setPasswordConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -22,19 +29,45 @@ export default function AuthPage() {
   }, [email, meta]);
 
   const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const showPersonalHint = isValidEmail && !detectedUni;
+  const showPersonalHint = mode === "register" && isValidEmail && !detectedUni;
 
-  async function handleGmailSubmit(e: React.FormEvent) {
+  function switchMode(next: AuthMode) {
+    setMode(next);
+    setError("");
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!isValidEmail) {
       setError(t("gmailInvalid"));
       return;
     }
+    if (password.length < 8) {
+      setError(t("passwordTooShort"));
+      return;
+    }
+    if (mode === "register" && password !== passwordConfirm) {
+      setError(t("passwordMismatch"));
+      return;
+    }
+
     setError("");
     setBusy(true);
     try {
-      const res = await api.authGmail(email.trim());
+      const res =
+        mode === "login"
+          ? await api.authLogin(email.trim(), password)
+          : await api.authRegister({
+              email: email.trim(),
+              password,
+              password_confirm: passwordConfirm,
+              full_name: fullName.trim() || undefined,
+            });
+
       loginWithTokens(res.access, res.refresh, res.user);
+      if (mode === "register" && res.verification_sent) {
+        showToast(t("codeSentHint"));
+      }
       router.push(res.needs_onboarding ? "/onboarding" : "/");
     } catch (err) {
       setError(err instanceof Error ? err.message : t("gmailInvalid"));
@@ -111,12 +144,49 @@ export default function AuthPage() {
         </section>
 
         <section className="auth-form-pane">
-          <div className="auth-mobile-head">
-            <h2 className="auth-form-title">{t("authFormTitle")}</h2>
-            <p className="auth-form-sub">{t("authFormSub")}</p>
+          <div className="segmented segmented--full" role="tablist" aria-label="Authentication mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "login"}
+              className={`seg-btn ${mode === "login" ? "is-active" : ""}`}
+              onClick={() => switchMode("login")}
+            >
+              {t("tabLogin")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "register"}
+              className={`seg-btn ${mode === "register" ? "is-active" : ""}`}
+              onClick={() => switchMode("register")}
+            >
+              {t("tabRegister")}
+            </button>
           </div>
 
-          <form onSubmit={handleGmailSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div className="auth-mobile-head">
+            <h2 className="auth-form-title">{mode === "login" ? t("authFormTitle") : t("registerFormTitle")}</h2>
+            <p className="auth-form-sub">{mode === "login" ? t("authFormSub") : t("registerFormSub")}</p>
+          </div>
+
+          <form onSubmit={handleSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {mode === "register" && (
+              <div className="field">
+                <label className="field-label" htmlFor="auth-fullname">{t("fullNameLabel")}</label>
+                <input
+                  id="auth-fullname"
+                  className="input"
+                  type="text"
+                  autoComplete="name"
+                  maxLength={120}
+                  value={fullName}
+                  onChange={(e) => { setFullName(e.target.value); setError(""); }}
+                  placeholder={t("fullNamePlaceholder")}
+                />
+              </div>
+            )}
+
             <div className="field">
               <label className="field-label" htmlFor="auth-gmail">{t("gmailLabel")}</label>
               <input
@@ -128,15 +198,12 @@ export default function AuthPage() {
                 value={email}
                 onChange={(e) => { setEmail(e.target.value); setError(""); }}
                 placeholder={t("gmailPlaceholder")}
+                required
               />
-              {error ? (
-                <div className="field-error" role="alert">{error}</div>
-              ) : (
-                <div className="field-hint">{t("gmailHint")}</div>
-              )}
+              {mode === "register" && !error && <div className="field-hint">{t("gmailHint")}</div>}
             </div>
 
-            {detectedUni && (
+            {mode === "register" && detectedUni && (
               <div className="domain-feedback domain-feedback--edu">
                 <Icon id="i-shield" size={16} />
                 <span>{t("gmailEduDetected")} <strong>{detectedUni.short_name}</strong></span>
@@ -150,19 +217,55 @@ export default function AuthPage() {
               </div>
             )}
 
-            <button type="submit" className="btn btn--primary btn--full" disabled={busy}>
-              <Icon id="i-mail" size={18} /> <span>{t("confirmGmail")}</span>
-            </button>
-
-            <div className="quick-fill-row">
-              <span>{t("quickTest")}</span>
-              <button type="button" className="quick-pill" onClick={() => { setEmail("alina.e@alatoo.edu.kg"); setError(""); }}>
-                alina.e@alatoo.edu.kg
-              </button>
-              <button type="button" className="quick-pill" onClick={() => { setEmail("student@gmail.com"); setError(""); }}>
-                student@gmail.com
-              </button>
+            <div className="field">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <label className="field-label" htmlFor="auth-password">{t("passwordLabel")}</label>
+                <button
+                  type="button"
+                  className="link-btn"
+                  style={{ fontSize: "0.78rem" }}
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? (lang === "ru" ? "Скрыть" : "Hide") : (lang === "ru" ? "Показать" : "Show")}
+                </button>
+              </div>
+              <input
+                id="auth-password"
+                className="input"
+                type={showPassword ? "text" : "password"}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                minLength={8}
+                maxLength={128}
+                value={password}
+                onChange={(e) => { setPassword(e.target.value); setError(""); }}
+                placeholder={t("passwordPlaceholder")}
+                required
+              />
             </div>
+
+            {mode === "register" && (
+              <div className="field">
+                <label className="field-label" htmlFor="auth-password-confirm">{t("passwordConfirmLabel")}</label>
+                <input
+                  id="auth-password-confirm"
+                  className="input"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={128}
+                  value={passwordConfirm}
+                  onChange={(e) => { setPasswordConfirm(e.target.value); setError(""); }}
+                  placeholder={t("passwordConfirmPlaceholder")}
+                  required
+                />
+              </div>
+            )}
+
+            {error && <div className="field-error" role="alert">{error}</div>}
+
+            <button type="submit" className="btn btn--primary btn--full" disabled={busy}>
+              <Icon id="i-mail" size={18} /> <span>{mode === "login" ? t("signInBtn") : t("signUpBtn")}</span>
+            </button>
           </form>
 
           <div className="auth-divider">{t("or")}</div>
