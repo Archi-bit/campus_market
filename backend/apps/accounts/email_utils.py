@@ -1,5 +1,14 @@
+import threading
+
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
+
+
+def _send_async(msg: EmailMultiAlternatives) -> None:
+    try:
+        msg.send(fail_silently=True)
+    except Exception:
+        pass
 
 
 def send_verification_otp_email(recipient_email: str, otp_code: str) -> None:
@@ -55,4 +64,7 @@ def send_verification_otp_email(recipient_email: str, otp_code: str) -> None:
         to=[recipient_email],
     )
     msg.attach_alternative(html_body, "text/html")
-    msg.send(fail_silently=True)
+    if getattr(settings, "RUNNING_TESTS", False) or settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
+        msg.send(fail_silently=True)
+    else:
+        threading.Thread(target=_send_async, args=(msg,), daemon=True).start()

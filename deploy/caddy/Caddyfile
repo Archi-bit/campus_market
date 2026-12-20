@@ -57,7 +57,10 @@
 			SecAuditEngine RelevantOnly
 			SecAuditLog /var/log/caddy/coraza-audit.log
 			SecAuditLogFormat JSON
+			SecAuditLogParts ABFHZ
 			Include @crs-setup.conf.example
+			# Allow standard REST API verbs (PATCH for edits/profile, DELETE for favorites/listings)
+			SecAction "id:900200,phase:1,nolog,pass,t:none,setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE'"
 			Include @owasp_crs/*.conf
 			# Bypass WAF body/rule inspection for WebSocket upgrades, static assets, and healthcheck
 			SecRule REQUEST_URI "@rx ^/(ws/|media/|static/|_next/static/|api/v1/health/?$)" "id:100100,phase:1,pass,nolog,ctl:ruleEngine=Off"
