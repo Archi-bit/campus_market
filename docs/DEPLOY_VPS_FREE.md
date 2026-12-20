@@ -1,212 +1,388 @@
-# Деплой Campus Market на 100% бесплатный VPS (`campus-market.duckdns.org`)
+# Пошаговая инструкция: запуск Campus Market на бесплатном сервере (`campus-market.duckdns.org`)
 
-Эта инструкция позволяет развернуть весь проект **полностью бесплатно** на одном Ubuntu VPS:
-- **Домен:** `campus-market.duckdns.org` (DuckDNS Free)
-- **HTTPS / SSL:** автоматический Let's Encrypt через **Caddy** (автопродление без cron)
-- **WAF и защита от DDoS:** встроенный **Coraza WAF (OWASP CRS)** + **caddy-ratelimit** + **Fail2ban** + **UFW** + kernel **sysctl SYN-flood** + **DRF Throttling**
-- **Вход через Google (Gmail) + 6-значные коды на Gmail:** Google Cloud Console OAuth Free + Gmail App Password / Brevo Free SMTP
-- **Вход через Telegram:** бесплатный Telegram Bot (`@BotFather`)
-- **Хранение фото:** Docker volume `backend_media` + безопасная раздача через Caddy (`sandbox` CSP + `nosniff`, все фото перекодируются в `.webp` через Pillow)
-- **Мониторинг и бэкапы:** **Sentry Developer Free** + **UptimeRobot Free** (`/api/v1/health/`) + ежедневные бэкапы PostgreSQL в ваш приватный Telegram-чат
+Эта инструкция написана максимально просто: **куда именно нажать, что именно вписать и откуда скопировать ключ**, без непонятных терминов.
+
+> **Совет перед стартом:** откройте пустой файл в «Блокноте» на компьютере. По ходу Шага 1 вы соберёте туда 6–8 строчек (IP-адрес и ключи), а на Шаге 2 просто вставите их в один файл `.env` на сервере.
 
 ---
 
-## Шаг 1. Получите бесплатные ключи и сервер (ручные шаги, ~15–20 мин)
-
-### 1.1. Бесплатный поддомен DuckDNS (2 мин)
-1. Перейдите на https://www.duckdns.org и войдите через GitHub или Google.
-2. В поле **sub domain** введите `campus-market` → нажмите **add domain**.
-3. Скопируйте ваш **`token`** (пригодится для `DUCKDNS_TOKEN`).
-4. После создания VPS (Шаг 1.2) вставьте IP-адрес сервера напротив `campus-market.duckdns.org` и нажмите **update ip**.
-
-### 1.2. Бесплатный VPS Ubuntu 24.04 LTS (подробная инструкция)
-
-Выберите один из двух полностью бесплатных вариантов (для студентов в Кыргызстане проще всего **Вариант A**, а если нужен сервер «навсегда» — **Вариант B**).
-
-> **Подготовка (1 минута) — создайте SSH-ключ на своём компьютере, если его ещё нет:**
-> ```bash
-> ssh-keygen -t ed25519 -C "campus-market-vps"
-> # Нажимайте Enter на всех вопросах
-> cat ~/.ssh/id_ed25519.pub
-> ```
-> Скопируйте выведенную строку (`ssh-ed25519 AAAA...`) — это ваш публичный ключ для безопасного входа на сервер без пароля.
+## Что у нас получится в итоге (всё за 0 сом)
+- Адрес сайта: **`https://campus-market.duckdns.org`** (зелёный замок HTTPS/SSL обновляется сам)
+- Защита от взлома и DDoS: **Caddy + Coraza WAF + лимит запросов + Fail2ban + UFW**
+- Вход через **почту + пароль**, через кнопку **Google (Gmail)** и через **Telegram**
+- **6-значные коды** на вузовскую почту для бейджа «Подтверждённый студент»
+- **Мониторинг** (пришлёт оповещение, если сайт упадёт или случится ошибка) + **ежедневный бэкап базы в Telegram**
 
 ---
 
-#### Вариант A — GitHub Student Developer Pack → DigitalOcean ($200 бесплатно на 1 год)
+# ШАГ 1. Собираем сервер и ключи (всё через браузер)
 
-Самый стабильный и простой вариант для запуска пилота в вузе.
+---
 
-1. **Подтвердите статус студента на GitHub:**
-   - Откройте https://education.github.com/pack → нажмите **Sign up for Student Developer Pack** → **Get student benefits**.
-   - Войдите в свой GitHub и добавьте вузовскую почту (например, `@alatoo.edu.kg`, `@auca.kg`, `@krsu.edu.kg`, `@kstu.kg`, `@bsu.kg`) в настройках GitHub (**Settings → Emails**).
-   - Укажите свой университет. Если GitHub попросит подтверждение — загрузите фото студенческого билета или справки с датой обучения (проверка занимает от нескольких минут до 1–3 дней).
-2. **Заберите бесплатные $200 в DigitalOcean:**
-   - После одобрения откройте https://education.github.com/pack/offers, найдите карточку **DigitalOcean ($200 credit for 1 year)** и перейдите по ссылке (промокод применится автоматически).
-   - Зарегистрируйте новый аккаунт DigitalOcean.
-   - *Нюанс по карте:* для защиты от ботов DigitalOcean просит привязать карту Visa/Mastercard (из Кыргызстана обычно подходят карты MBank, DemirBank, Optima, Bakai с включёнными интернет-платежами) — спишется и вернётся проверочный холд, после чего зачислится **$200 бонуса на 12 месяцев**. Обязательно поставьте себе напоминание за неделю до окончания года, чтобы не было неожиданных списаний.
-3. **Создайте сервер (Droplet):**
-   - В панели DigitalOcean нажмите **Create → Droplets**.
-   - **Choose Region:** `Frankfurt (FRA1)` или `Amsterdam (AMS3)` (хороший пинг до Бишкека) либо `Singapore (SGP1)`.
-   - **Choose an image:** вкладка **OS** → **Ubuntu** → **24.04 (LTS) x64**.
-   - **Choose Size:** **Basic** → **Regular (SSD)**:
-     - Оптимально для комфортной сборки Docker + Caddy WAF + Next.js: **$12/мес (2 GB RAM / 1 vCPU / 50 GB SSD)** — $200 кредита с запасом покроют весь год ($144/год).
-     - Экономно: **$6/мес (1 GB RAM / 1 vCPU / 25 GB SSD)** — тоже сработает благодаря 2 ГБ swap из `setup-vps.sh`.
-   - **Authentication Method:** выберите **SSH Key** → **New SSH Key** → вставьте вашу строку `ssh-ed25519 AAAA...` из шага подготовки.
-   - **Hostname:** `campus-market-vps`.
-   - Нажмите **Create Droplet** и подождите ~40 секунд.
-4. **Скопируйте IPv4-адрес и проверьте вход:**
-   - В списке Droplets появится публичный IP (например, `164.92.xx.xx`).
-   - Вставьте этот IP в **DuckDNS** (Шаг 1.1) напротив `campus-market.duckdns.org` → **update ip**.
-   - Проверьте вход с вашего компьютера:
-     ```bash
-     ssh root@<IP_СЕРВЕРА>
+## 1.1. Бесплатный домен `campus-market.duckdns.org` (2 минуты)
+
+1. Откройте сайт **https://www.duckdns.org**
+2. Сверху справа нажмите кнопку входа через **Google** или **GitHub** (как удобнее).
+3. После входа вы увидите блок **Domains**:
+   - В пустое белое поле перед `.duckdns.org` впишите: `campus-market`
+   - Нажмите зелёную кнопку **`add domain`**
+   - *(Если напишет, что `campus-market` уже кем-то занято — попробуйте `campus-market-kg` и дальше везде пишите его вместо `campus-market`.)*
+4. Сверху страницы найдите строку **`token`** (длинная строка вида `a1b2c3d4-xxxx-xxxx-xxxx-xxxxxxxxxxxx`).
+   - **Скопируйте её в Блокнот** как: `DUCKDNS_TOKEN = ...`
+5. Вкладку DuckDNS пока **не закрывайте** — через 5 минут мы вставим сюда IP-адрес сервера.
+
+---
+
+## 1.2. Создание бесплатного сервера в Oracle Cloud (10 минут)
+
+*(Вы уже вошли в Oracle Cloud Console на https://cloud.oracle.com — если интерфейс на русском, ниже указаны оба названия кнопок: Английский / Русский.)*
+
+### Часть А. Создаём сам сервер (виртуальную машину)
+
+1. В самом верхнем левом углу нажмите кнопку меню **`☰`** (три полоски).
+2. В открывшемся меню нажмите **`Compute`** *(Вычисления)* → затем **`Instances`** *(Экземпляры)*.
+3. Нажмите синюю кнопку **`Create instance`** *(Создать экземпляр)*.
+4. **Поле `Name` *(Имя)*:** впишите `campus-market-vps`.
+5. **Блок `Placement` *(Размещение)*:** ничего не трогайте.
+6. **Блок `Image and shape` *(Образ и конфигурация)* — нажмите справа кнопку `Edit` *(Редактировать)*:**
+   - **Меняем операционную систему (Image):**
+     1. Нажмите **`Change image`** *(Изменить образ)*.
+     2. В списке поставьте галочку напротив **`Canonical Ubuntu`**.
+     3. Справа в выпадающем списке версии выберите **`24.04`** *(если есть «24.04 Minimal» и обычная «24.04», берите обычную **`Canonical Ubuntu 24.04`**)*.
+     4. Нажмите внизу синюю кнопку **`Select image`** *(Выбрать образ)*.
+   - **Меняем мощность сервера (Shape):**
+     1. Нажмите **`Change shape`** *(Изменить конфигурацию)*.
+     2. Тип: **`Virtual machine`** *(Виртуальная машина)*.
+     3. Серия процессора: выберите **`Ampere`** *(это бесплатные мощные ARM-процессоры Always Free)*.
+     4. Поставьте галочку напротив **`VM.Standard.A1.Flex`** *(рядом должен быть зелёный бейдж `Always Free-eligible`)*.
+     5. Раскройте стрелочку у этой строки — появятся 2 ползунка:
+        - **Number of OCPUs *(Количество OCPU)*:** поставьте **`2`** *(можно до 4 бесплатно)*
+        - **Amount of memory (GB) *(Память)*:** поставьте **`12`** *(можно до 24 ГБ бесплатно)*
+     6. Нажмите внизу **`Select shape`** *(Выбрать конфигурацию)*.
+7. **Блок `Primary VNIC information` / `Networking` *(Сеть)*:**
+   - Ничего не меняйте, просто убедитесь, что выбраны:
+     - **`Create new virtual cloud network`** *(Создать новую VCN)*
+     - **`Create new public subnet`** *(Создать новую публичную подсеть)*
+     - **`Assign a public IPv4 address`** *(Назначить публичный IPv4-адрес)* — должна стоять точка!
+8. **Блок `Add SSH keys` *(Добавить SSH-ключи)* — ОЧЕНЬ ВАЖНО!**
+   - Oracle не даёт пароль для входа на сервер — вход идёт строго по файлу-ключу.
+   - Оставьте выбранным **`Generate a key pair for me`** *(Создать пару ключей для меня)*.
+   - Нажмите кнопку **`Save private key`** *(Сохранить закрытый ключ)* — в папку `Загрузки` скачается файл вида `ssh-key-2026-12-20.key`. **Не удаляйте его!** Без него на сервер потом не зайти.
+   - Нажмите также **`Save public key`** на всякий случай.
+9. **Блок `Boot volume` *(Загрузочный том)*:** ничего не трогайте (по умолчанию ~47 ГБ, бесплатно).
+10. В самом низу нажмите синюю кнопку **`Create`** *(Создать)*.
+
+> **Если Oracle выдал красную ошибку `Out of host capacity` (нет свободных ARM-серверов в этом дата-центре):**
+> - Не паникуйте, это частая ситуация у Oracle Always Free. Попробуйте 3 вещи по очереди:
+>   1. Уменьшите ползунки до **`1 OCPU`** и **`6 GB RAM`** и снова нажмите `Create`.
+>   2. В блоке **`Placement` → `Edit`** выберите другой **`Availability domain`** (например, `AD-2` или `AD-3` вместо `AD-1`) и снова нажмите `Create`.
+>   3. Если всё равно занято: в **`Change shape`** выберите **`Specialty and previous generation`** → **`VM.Standard.E2.1.Micro`** (1 OCPU / 1 GB RAM, тоже *Always Free-eligible* — сайт с нашим 2 ГБ swap там тоже заработает!).
+
+11. Подождите 1–2 минуты, пока оранжевый квадрат **`PROVISIONING`** станет зелёным **`RUNNING`**.
+12. На этой же странице справа найдите строку **`Public IP address`** *(Публичный IP-адрес)* — например, `130.61.123.45`.
+    - **Скопируйте этот IP в Блокнот** как: `VPS_IP = ...`
+    - **Вернитесь на вкладку DuckDNS (Шаг 1.1)**, вставьте этот IP в поле **`current ip`** напротив `campus-market` и нажмите **`update ip`** (появится зелёная надпись `ip updated`).
+
+---
+
+### Часть Б. Открываем доступ к сайту в файрволе Oracle (порты 80 и 443)
+
+**Обязательный шаг!** Без него сайт в браузере вообще не откроется, даже если сервер работает.
+
+1. Оставаясь на странице вашего сервера `campus-market-vps`, пролистайте чуть вниз до блока **`Primary VNIC`** *(Основной VNIC)* (или вкладки **`Networking`** в новом интерфейсе).
+2. Найдите строку **`Subnet`** *(Подсеть)* и **нажмите на синюю ссылку** рядом с ней (обычно называется `subnet-2026...`).
+3. Откроется страница подсети. Пролистайте вниз до блока **`Security Lists`** *(Списки безопасности)* и **нажмите на синюю ссылку** `Default Security List for vcn-...`.
+4. Слева (или во вкладках) убедитесь, что открыт раздел **`Ingress Rules`** *(Правила входящего трафика)*.
+5. Нажмите синюю кнопку **`Add Ingress Rules`** *(Добавить правила входящего трафика)* и создайте **3 правила**:
+
+   **Правило 1 (HTTP для выпуска SSL):**
+   - `Stateless` *(Без отслеживания состояния)*: **НЕ ставить галочку**
+   - `Source Type` *(Тип источника)*: **`CIDR`**
+   - `Source CIDR` *(CIDR источника)*: **`0.0.0.0/0`**
+   - `IP Protocol` *(Протокол IP)*: **`TCP`**
+   - `Source Port Range`: **оставить пустым**
+   - `Destination Port Range` *(Диапазон портов назначения)*: **`80`**
+   - `Description` *(Описание)*: `HTTP`
+   - Нажмите снизу **`+ Another Ingress Rule`** *(+ Ещё одно правило)*.
+
+   **Правило 2 (HTTPS для сайта и WebSocket-чата):**
+   - `Source Type`: **`CIDR`**
+   - `Source CIDR`: **`0.0.0.0/0`**
+   - `IP Protocol`: **`TCP`**
+   - `Source Port Range`: **оставить пустым**
+   - `Destination Port Range`: **`443`**
+   - `Description`: `HTTPS`
+   - Нажмите **`+ Another Ingress Rule`**.
+
+   **Правило 3 (HTTP/3 быстрый протокол для Caddy):**
+   - `Source Type`: **`CIDR`**
+   - `Source CIDR`: **`0.0.0.0/0`**
+   - `IP Protocol`: **`UDP`**
+   - `Source Port Range`: **оставить пустым**
+   - `Destination Port Range`: **`443`**
+   - `Description`: `HTTP3`
+
+6. Нажмите внизу синюю кнопку **`Add Ingress Rules`** *(Добавить правила)*. Готово — сеть Oracle открыта!
+
+---
+
+### Часть В. Проверяем подключение к серверу с вашего компьютера
+
+1. Откройте **Терминал** на вашем Linux-компьютере (`Ctrl + Alt + T`).
+2. Переместите скачанный из Oracle ключ в безопасную папку и задайте ему правильные права (иначе SSH откажется подключаться):
+   ```bash
+   mkdir -p ~/.ssh
+   mv ~/Загрузки/ssh-key-*.key ~/.ssh/oracle_campus.key
+   chmod 400 ~/.ssh/oracle_campus.key
+   ```
+   *(Если у вас папка называется `Downloads`, напишите `~/Downloads/ssh-key-*.key`.)*
+3. Подключитесь к серверу (замените `ВАШ_IP` на реальный IP из Oracle):
+   ```bash
+   ssh -i ~/.ssh/oracle_campus.key ubuntu@ВАШ_IP
+   ```
+4. Появится вопрос `Are you sure you want to continue connecting (yes/no)?` — напишите **`yes`** и нажмите `Enter`.
+5. Вы увидите приглашение вида `ubuntu@campus-market-vps:~$` — **поздравляю, вы внутри вашего сервера!**
+
+*(Запасной вариант, если вдруг решите использовать DigitalOcean вместо Oracle: подтвердите студента на https://education.github.com/pack, заберите купон $200 в DigitalOcean, создайте Droplet Ubuntu 24.04 LTS и заходите командой `ssh root@ВАШ_IP`.)*
+
+---
+
+## 1.3. Кнопка «Войти через Google (Gmail)» (`GOOGLE_CLIENT_ID`, 5 минут)
+
+*(Этот шаг нужен, чтобы на сайте появилась официальная кнопка «Войти через Google». Вход по почте + паролю работает и без него, но с Google студентам удобнее.)*
+
+1. Откройте **https://console.cloud.google.com** и войдите в свой обычный Gmail.
+2. В самом верху слева (рядом с логотипом Google Cloud) нажмите на **выпадающий список проектов** → нажмите **`New Project`** *(Новый проект)*:
+   - Имя: `Campus Market`
+   - Нажмите **`Create`** *(Создать)*.
+   - Через 5 секунд выберите созданный проект `Campus Market` в том же верхнем меню.
+3. В верхней строке поиска Google Cloud введите **`Google Auth Platform`** и нажмите на найденный пункт *(если его нет — ищите **`OAuth consent screen`**)*.
+4. Если появится кнопка **`Get Started`** *(Начать)* — нажмите её и заполните 4 шага:
+   - **App name *(Название приложения)*:** `Campus Market`
+   - **User support email *(Почта поддержки)*:** выберите ваш Gmail из списка → **`Next`**
+   - **Audience *(Аудитория)*:** выберите **`External`** *(Внешняя — чтобы могли входить любые студенты)* → **`Next`**
+   - **Contact Information *(Email разработчика)*:** впишите ваш Gmail → **`Next`**
+   - Поставьте галочку согласия с политикой → **`Continue`** → **`Create`**.
+5. **ВАЖНО — опубликуйте экран входа (иначе пустит только вас!):**
+   - В левом меню внутри *Google Auth Platform* нажмите **`Audience`** *(Аудитория)*.
+   - Нажмите кнопку **`Publish App`** *(Опубликовать приложение)* → подтвердите **`Confirm`**. Статус станет **`In production`**.
+6. **Создаём сам `Client ID`:**
+   - В левом меню нажмите **`Clients`** *(Клиенты)* (или *APIs & Services → Credentials*).
+   - Нажмите сверху **`+ Create client`** *(+ Создать клиента)*.
+   - **Application type *(Тип приложения)*:** выберите **`Web application`** *(Веб-приложение)*.
+   - **Name *(Название)*:** `Campus Market Web`.
+   - **Authorized JavaScript origins *(Авторизованные источники JavaScript)*:** нажмите **`+ Add URI`** и впишите точно:
      ```
-   - Если спросит `Are you sure you want to continue connecting?` — введите `yes` и нажмите Enter. Вы внутри сервера!
+     https://campus-market.duckdns.org
+     ```
+   - **Authorized redirect URIs *(Авторизованные URI перенаправления)*:** нажмите **`+ Add URI`** и впишите то же самое:
+     ```
+     https://campus-market.duckdns.org
+     ```
+   - Нажмите синюю кнопку **`Create`** *(Создать)*.
+7. Появится всплывающее окно — скопируйте строку **`Client ID`** (выглядит как `1234567890-abcdefg.apps.googleusercontent.com`).
+   - **Сохраните в Блокнот:** `GOOGLE_CLIENT_ID = ...`
+   - *(Client Secret нам даже не нужен — используется защищённый ID-token flow.)*
 
 ---
 
-#### Вариант B — Oracle Cloud Always Free (навсегда бесплатно, до 4 vCPU / 24 GB RAM)
+## 1.4. Отправка 6-значных кодов подтверждения на Gmail (3 минуты)
 
-Очень мощный бесплатный сервер без ограничения в 1 год, но регистрация и сетевые настройки чуть строже.
+Чтобы сайт сам отправлял студентам письма с 6-значным кодом подтверждения вузовской почты (до **500 писем в день бесплатно**):
 
-1. **Регистрация аккаунта Always Free:**
-   - Перейдите на https://www.oracle.com/cloud/free/ → **Start for free**.
-   - Заполните имя, почту и выберите **Home Region** (выбирайте внимательно, позже поменять нельзя!): лучше всего **Germany Central (Frankfurt)**, **UAE East (Dubai)** или **Singapore**.
-   - Привяжите банковскую карту Visa/Mastercard для антифрод-проверки (временно блокируется ~$1 и сразу возвращается; на бесплатном тарифе Oracle **никогда** не списывает деньги без вашего ручного перехода на Pay-As-You-Go).
-2. **Создайте виртуальную машину (Compute Instance):**
-   - В консоли Oracle Cloud откройте меню **☰ → Compute → Instances → Create instance**.
-   - **Name:** `campus-market-vps`.
-   - **Image and shape** → нажмите **Edit**:
-     - **Image:** нажмите **Change image** → выберите **Canonical Ubuntu** → **24.04** (или **24.04 Minimal**).
-     - **Shape:** нажмите **Change shape** → выберите **Ampere (ARM)** → **`VM.Standard.A1.Flex`** (отмечено бейджем *Always Free-eligible*). Выставьте **2 OCPU и 12 GB RAM** (или до 4 OCPU / 24 GB RAM — всё входит в Always Free; наши Docker-образы `python:3.12-slim`, `node:20-alpine`, `caddy:2.8-alpine`, `postgres:16-alpine`, `redis:7-alpine` полностью поддерживают ARM64!).
-     - *Если при нажатии Create выдаст `Out of host capacity`*: попробуйте уменьшить до **1 OCPU / 6 GB RAM**, сменить **Availability Domain** (`AD-1` / `AD-2` / `AD-3`), или временно взять `VM.Standard.E2.1.Micro` (AMD, 1 GB RAM — тоже Always Free).
-   - **Networking:** оставьте создание нового VCN по умолчанию, убедитесь что стоит галочка **Assign a public IPv4 address**.
-   - **Add SSH keys:** выберите **Paste public keys** и вставьте ваш `ssh-ed25519 AAAA...` (или нажмите **Save Private Key**, сохраните `.key`-файл и выполните `chmod 400 ~/ssh-key-*.key`).
-   - Нажмите **Create** и дождитесь статуса **Running**. Скопируйте **Public IP address** и впишите его в **DuckDNS** (Шаг 1.1).
-3. **ОБЯЗАТЕЛЬНО откройте порты 80 и 443 в Oracle VCN Firewall:**
-   *(По умолчанию Oracle блокирует весь входящий веб-трафик, даже если на самом Ubuntu открыт UFW!)*
-   - На странице вашего инстанса кликните по ссылке **Subnet** (в блоке *Primary VNIC*).
-   - В разделе **Security Lists** кликните на **`Default Security List for ...`**.
-   - Нажмите **Add Ingress Rules** и добавьте **3 правила** (для всех **Source CIDR:** `0.0.0.0/0`):
-     1. **IP Protocol:** `TCP`, **Destination Port Range:** `80`, Description: `HTTP Let's Encrypt`
-     2. **IP Protocol:** `TCP`, **Destination Port Range:** `443`, Description: `HTTPS`
-     3. **IP Protocol:** `UDP`, **Destination Port Range:** `443`, Description: `HTTP/3 QUIC`
-   - Сохраните правила.
-4. **Подключитесь по SSH и уберите встроенный блок `iptables` в Ubuntu от Oracle:**
-   - Вход на Oracle Ubuntu идёт под пользователем `ubuntu` (не `root`):
-     ```bash
-     # Если использовали свой ключ ~/.ssh/id_ed25519:
-     ssh ubuntu@<IP_СЕРВЕРА>
+1. Откройте настройки вашего Google-аккаунта: **https://myaccount.google.com/security**
+2. Найдите пункт **`2-Step Verification`** *(Двухэтапная аутентификация)*. Если она выключена — **включите её** (привяжите номер телефона). Без неё Google не даст создать пароль приложения.
+3. Теперь откройте прямую ссылку: **https://myaccount.google.com/apppasswords**
+4. В поле **`App name`** *(Название приложения)* введите: `Campus Market` и нажмите **`Create`** *(Создать)*.
+5. Появится жёлтое окно с **16 английскими буквами** (например, `abcd efgh ijkl mnop`).
+6. Скопируйте эти 16 букв и **УБЕРИТЕ ВСЕ ПРОБЕЛЫ** (должно получиться `abcdefghijklmnop`).
+   - **Сохраните в Блокнот:**
+     - `EMAIL_HOST_USER = ваш_адрес@gmail.com`
+     - `EMAIL_HOST_PASSWORD = abcdefghijklmnop` *(16 букв без пробелов, НЕ ваш обычный пароль от Gmail!)*
 
-     # Или если скачали ключ из панели Oracle:
-     ssh -i ~/путь/к/ssh-key.key ubuntu@<IP_СЕРВЕРА>
-     ```
-   - Внутри сервера переключитесь на `root` и очистите дефолтные блокирующие правила Oracle `iptables` (после этого нашу защиту сразу возьмёт на себя UFW + Fail2ban из `setup-vps.sh`):
-     ```bash
-     sudo -i
-     iptables -P INPUT ACCEPT
-     iptables -P FORWARD ACCEPT
-     iptables -P OUTPUT ACCEPT
-     iptables -F
-     netfilter-persistent save 2>/dev/null || true
-     ```
-   - После этого переходите прямо к **Шагу 2** ниже!
-
-### 1.3. Google Sign-In (`GOOGLE_CLIENT_ID`, 5 мин, бесплатно)
-1. Откройте https://console.cloud.google.com → создайте проект `Campus Market`.
-2. **APIs & Services → OAuth consent screen** → выберите **External**, заполните название и ваш email.
-3. **Credentials → Create Credentials → OAuth client ID → Web application**:
-   - **Authorized JavaScript origins:** `https://campus-market.duckdns.org`
-   - **Authorized redirect URIs:** `https://campus-market.duckdns.org`
-4. Скопируйте **`Client ID`** (`*.apps.googleusercontent.com`) → это ваш `GOOGLE_CLIENT_ID`.
-
-### 1.4. Отправка 6-значных OTP-кодов на Gmail (3 мин, бесплатно)
-- **Способ А — через ваш Gmail (до 500 писем/день бесплатно):**
-  1. Включите 2-шаговую аутентификацию в Google-аккаунте.
-  2. Откройте https://myaccount.google.com/apppasswords → создайте пароль приложения «Campus Market».
-  3. Скопируйте 16-символьный пароль → впишите в `.env` как `EMAIL_HOST_PASSWORD` (а `EMAIL_HOST=smtp.gmail.com`, `EMAIL_HOST_USER=ваш@gmail.com`).
-- **Способ Б — Brevo Free (300 писем/день, без личного Gmail):**
-  1. Зарегистрируйтесь на https://www.brevo.com → **SMTP & API → SMTP**.
-  2. Впишите `EMAIL_HOST=smtp-relay.brevo.com`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`.
-
-### 1.5. Telegram Bot для входа и бэкапов (2 мин, бесплатно)
-1. Откройте `@BotFather` в Telegram → `/newbot` → задайте имя и username (например, `CampusMarketKgBot`).
-2. Скопируйте токен → `TELEGRAM_BOT_TOKEN`, username без `@` → `TELEGRAM_BOT_USERNAME`.
-3. Привяжите домен командой `/setdomain` → выберите бота → отправьте `campus-market.duckdns.org`.
-4. *(Для бесплатных ежедневных бэкапов БД в Telegram)*: напишите своему боту `/start` (или создайте отдельного бота), узнайте свой `chat_id` через `@userinfobot` → впишите `TELEGRAM_BACKUP_BOT_TOKEN` и `TELEGRAM_BACKUP_CHAT_ID`.
-
-### 1.6. Бесплатный мониторинг (3 мин, без карты)
-1. **Sentry Free (ошибки):** https://sentry.io → создайте 2 проекта (**Django** и **Next.js**) → скопируйте `SENTRY_DSN` и `NEXT_PUBLIC_SENTRY_DSN`.
-2. **UptimeRobot Free (аптайм 24/7):** https://uptimerobot.com → **Add New Monitor (HTTP(s))**:
-   - URL: `https://campus-market.duckdns.org/api/v1/health/`
-   - Interval: `5 minutes`
-   - Подключите Alert Contact (Email / Telegram).
+*(Если не хотите привязывать личный Gmail, можно за 2 минуты бесплатно зарегистрировать https://www.brevo.com → раздел **SMTP & API → SMTP** и взять их бесплатный SMTP на 300 писем/день.)*
 
 ---
 
-## Шаг 2. Установка и запуск на сервере (5 минут)
+## 1.5. Telegram-бот для входа и бесплатных бэкапов базы (3 минуты)
 
-Подключитесь к VPS по SSH (`ssh root@<IP_СЕРВЕРА>`) и выполните по порядку:
+1. Откройте Telegram и найдите официального бота **`@BotFather`** (с синей галочкой!).
+2. Отправьте ему команду `/newbot`.
+3. Введите красивое имя бота: например, `Campus Market KG`.
+4. Введите username бота (должен заканчиваться на `bot`): например, `CampusMarketBishkekBot`.
+5. `@BotFather` пришлёт сообщение со строкой `Use this token to access the HTTP API:` и длинным токеном вида `7123456789:AAHxxxxxxxxxxxxxxxxxxxxxxxx`.
+   - **Сохраните в Блокнот:**
+     - `TELEGRAM_BOT_TOKEN = 7123456789:AAH...`
+     - `TELEGRAM_BOT_USERNAME = CampusMarketBishkekBot` *(без значка `@`!)*
+6. **Привязываем домен к боту (для кнопки «Войти через Telegram»):**
+   - Отправьте `@BotFather` команду `/setdomain`
+   - Выберите вашего бота (`@CampusMarketBishkekBot`)
+   - Отправьте ему: `campus-market.duckdns.org`
+7. **Включаем бесплатные ежедневные бэкапы базы в ваш личный Telegram:**
+   - Найдите своего нового бота `@CampusMarketBishkekBot` в Telegram и нажмите **`Запустить` (`/start`)** (чтобы бот мог писать вам первым!).
+   - Узнайте свой числовой `Chat ID`: напишите боту **`@userinfobot`** команду `/start` — он ответит строкой **`Id: 123456789`**.
+   - **Сохраните в Блокнот:**
+     - `TELEGRAM_BACKUP_BOT_TOKEN = (тот же токен бота)`
+     - `TELEGRAM_BACKUP_CHAT_ID = 123456789`
 
+---
+
+## 1.6. Бесплатный мониторинг ошибок и падений (3 минуты, без карты)
+
+### А. Sentry (ловит все ошибки кода, 5000 событий/мес бесплатно)
+1. Откройте **https://sentry.io/signup/** и войдите через GitHub или Google (выберите бесплатный тариф **Developer**).
+2. Создайте 1-й проект: выберите платформу **`Django`** → имя `campus-backend` → нажмите **Create Project**.
+   - На экране настройки найдите строку `dsn="https://xxxx@xxxx.ingest.sentry.io/xxxx"` и скопируйте ссылку внутри кавычек.
+   - **Сохраните в Блокнот:** `SENTRY_DSN = https://...`
+3. Создайте 2-й проект (слева **Projects → Create Project**): выберите **`Next.js`** → имя `campus-frontend` → скопируйте второй `DSN`.
+   - **Сохраните в Блокнот:** `NEXT_PUBLIC_SENTRY_DSN = https://...`
+   - *(Если лень создавать сейчас — можно оставить эти два поля пустыми и добавить позже, сайт отлично работает и без них.)*
+
+### Б. UptimeRobot (проверяет сайт каждые 5 минут 24/7 и шлёт алерт, если он упал)
+1. Зарегистрируйтесь бесплатно на **https://uptimerobot.com** (тариф **Free**).
+2. Нажмите зелёную кнопку **`+ New Monitor`** *(или `+ Add New Monitor`)*.
+3. Заполните:
+   - **Monitor Type:** `HTTP / website monitoring`
+   - **URL to monitor:** `https://campus-market.duckdns.org/api/v1/health/`
+   - **Monitoring interval:** `5 minutes`
+   - **Notify when down:** отметьте ваш Email (можно и Telegram).
+4. Нажмите **`Create Monitor`** *(можно сделать уже после Шага 2, когда сайт запустится)*.
+
+---
+
+# ШАГ 2. Запуск сайта на сервере (делается один раз, 5–7 минут)
+
+Подключитесь к вашему серверу Oracle Cloud в терминале:
 ```bash
-# 1. Клонируем проект в /opt/campus_market
+ssh -i ~/.ssh/oracle_campus.key ubuntu@ВАШ_IP
+```
+
+Дальше просто копируйте и запускайте блоки команд **по очереди**:
+
+### 2.1. Переходим в права администратора и чистим дефолтный блок Oracle
+```bash
+sudo -i
+iptables -P INPUT ACCEPT
+iptables -P FORWARD ACCEPT
+iptables -P OUTPUT ACCEPT
+iptables -F
+netfilter-persistent save 2>/dev/null || true
+```
+
+### 2.2. Скачиваем проект Campus Market с GitHub
+```bash
 git clone https://github.com/Archi-bit/campus_market.git /opt/campus_market
 cd /opt/campus_market
+```
 
-# 2. Запускаем автоматическую защиту VPS (Docker, UFW, Fail2ban, sysctl, swap, cron)
-sudo bash deploy/scripts/setup-vps.sh
+### 2.3. Запускаем автоматическую установку Docker, Firewall (UFW), Fail2ban и анти-DDoS
+```bash
+bash deploy/scripts/setup-vps.sh
+```
+*(Скрипт сам установит Docker, создаст 2 ГБ swap, закроет все лишние порты, включит Fail2ban и настроит автобэкапы. Ждите ~2 минуты до надписи `✅ VPS hardening complete!`.)*
 
-# 3. Создаём боевой .env из шаблона
+### 2.4. Создаём файл с секретами `.env`
+Сначала скопируйте шаблон и сгенерируйте 3 случайных пароля:
+```bash
 cp .env.prod.example .env
-
-# Сгенерируйте надёжные секреты для .env:
-openssl rand -hex 32   # -> вставьте в SECRET_KEY
-openssl rand -hex 20   # -> вставьте в POSTGRES_PASSWORD
-openssl rand -hex 20   # -> вставьте в REDIS_PASSWORD
-
-# Откройте .env и впишите все ключи из Шага 1:
+echo "SECRET_KEY=$(openssl rand -hex 32)"
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 20)"
+echo "REDIS_PASSWORD=$(openssl rand -hex 20)"
+```
+Скопируйте 3 сгенерированные строки с экрана, затем откройте `.env` в редакторе:
+```bash
 nano .env
 ```
 
-После сохранения `.env`:
+> **Как пользоваться редактором `nano` (если открыли впервые):**
+> - Двигайтесь стрелками на клавиатуре, стирайте старый текст-заглушку и вставляйте свои значения из Блокнота (вставка в терминале Linux: `Ctrl + Shift + V` или правая кнопка мыши → *Вставить*).
+> - **Сохранить файл:** нажмите **`Ctrl + O`**, затем **`Enter`**.
+> - **Выйти из редактора:** нажмите **`Ctrl + X`**.
 
+Заполните в `.env` строки своими данными:
+- `DOMAIN=campus-market.duckdns.org`
+- `ACME_EMAIL=ваш@gmail.com` *(сюда Let's Encrypt пришлёт письмо, если вдруг что-то с SSL)*
+- `DUCKDNS_SUBDOMAIN=campus-market`
+- `DUCKDNS_TOKEN=` *(из Шага 1.1)*
+- `SECRET_KEY=` *(сгенерированная строка 64 символа)*
+- `ADMIN_URL_SLUG=campus-admin-secret-94k` *(придумайте любое своё секретное слово — это будет адрес админки вместо `/admin/`)*
+- `POSTGRES_PASSWORD=` *(сгенерированная строка)*
+- `REDIS_PASSWORD=` *(сгенерированная строка)*
+- `SEED_ON_BOOT=true` *(для самого первого запуска, чтобы загрузились 5 вузов и 6 категорий)*
+- `GOOGLE_CLIENT_ID=` *(из Шага 1.3)*
+- `EMAIL_HOST=smtp.gmail.com`
+- `EMAIL_HOST_USER=` *(ваш Gmail из Шага 1.4)*
+- `EMAIL_HOST_PASSWORD=` *(16-буквенный App Password БЕЗ пробелов из Шага 1.4)*
+- `DEFAULT_FROM_EMAIL=Campus Market <ваш@gmail.com>`
+- `TELEGRAM_BOT_TOKEN=` и `TELEGRAM_BOT_USERNAME=` *(из Шага 1.5)*
+- `SENTRY_DSN=` и `NEXT_PUBLIC_SENTRY_DSN=` *(из Шага 1.6, можно оставить пустыми)*
+- `TELEGRAM_BACKUP_BOT_TOKEN=` и `TELEGRAM_BACKUP_CHAT_ID=` *(из Шага 1.5)*
+
+Сохраните (`Ctrl + O` → `Enter`) и закройте (`Ctrl + X`).
+
+### 2.5. Привязываем DuckDNS и запускаем сайт!
 ```bash
-# 4. Привязываем IP сервера к campus-market.duckdns.org
 bash deploy/scripts/update-duckdns.sh
+# Должно написать: DuckDNS (campus-market.duckdns.org): OK
 
-# 5. Собираем и запускаем весь прод-стек (Caddy WAF/SSL + Next.js + Django/Daphne + Postgres + Redis)
 docker compose -f docker-compose.prod.yml up -d --build
+```
+*(Самая первая сборка займёт **4–7 минут** — Docker соберёт Caddy с OWASP WAF, бэкенд Django и фронтенд Next.js. Последующие обновления будут быстрыми.)*
 
-# 6. Проверяем статус контейнеров (все должны быть healthy / running)
+### 2.6. Проверяем, что всё запустилось, и создаём своего админа
+```bash
+# 1. Проверяем, что все 5 контейнеров в статусе Up / healthy:
 docker compose -f docker-compose.prod.yml ps
 
-# 7. Создаём аккаунт главного администратора (для Django Admin)
+# 2. Создаём суперпользователя для входа в Django-админку:
 docker compose -f docker-compose.prod.yml exec backend python manage.py createsuperuser
 
-# 8. После первого успешного запуска отключите повторный сидинг в .env:
-#    поменяйте SEED_ON_BOOT=true на SEED_ON_BOOT=false
+# 3. Отключаем повторный сидинг демо-данных:
+#    откройте .env, поменяйте SEED_ON_BOOT=true на SEED_ON_BOOT=false и сохраните (Ctrl+O, Enter, Ctrl+X)
 nano .env
 ```
 
 ---
 
-## Шаг 3. Проверка после запуска
+# ШАГ 3. Проверка работающего сайта (2 минуты)
 
-1. Откройте **https://campus-market.duckdns.org** — браузер должен показать зелёный замок HTTPS (Let's Encrypt выдаётся Caddy автоматически в течение 10–30 секунд после первого старта).
-2. Проверьте Healthcheck: **https://campus-market.duckdns.org/api/v1/health/** → должно вернуть `{"status":"ok","db":"ok","cache":"ok"}`.
-3. Проверьте защиту скрытых файлов: `https://campus-market.duckdns.org/.env` и `/.git/config` → строго **`404`**.
-4. Проверьте работу WAF: запрос с тестовым SQLi-параметром `https://campus-market.duckdns.org/?id=1%20UNION%20SELECT%201` → Caddy/Coraza вернёт **`403 Forbidden`**.
-5. Проверьте админку: `https://campus-market.duckdns.org/<ваш_ADMIN_URL_SLUG>/` (обычный `/admin/` вернёт `404`).
-6. Проверьте бэкап БД вручную: `sudo bash /opt/campus_market/deploy/scripts/backup-to-telegram.sh` — архив `.sql.gz` прилетит в ваш Telegram!
+1. Откройте в браузере **`https://campus-market.duckdns.org`** — через 15–30 секунд после старта Caddy автоматически получит бесплатный SSL-сертификат Let's Encrypt и появится зелёный замок!
+2. Проверьте здоровье сервера: **`https://campus-market.duckdns.org/api/v1/health/`** → должно показать `{"status":"ok","db":"ok","cache":"ok"}`.
+3. Проверьте, что скрытые файлы закрыты: **`https://campus-market.duckdns.org/.env`** → должно быть **`404`**.
+4. Проверьте работу WAF (защита от SQL-инъекций): откройте **`https://campus-market.duckdns.org/?id=1%20UNION%20SELECT%201`** → Caddy/Coraza должен заблокировать запрос ошибкой **`403 Forbidden`**.
+5. Проверьте админку: **`https://campus-market.duckdns.org/<ваш_ADMIN_URL_SLUG>/`** (обычный `/admin/` вернёт `404`).
+6. Проверьте бэкап базы в Telegram командой на сервере:
+   ```bash
+   bash /opt/campus_market/deploy/scripts/backup-to-telegram.sh
+   ```
+   В Telegram от вашего бота сразу придёт архив `campus_market_....sql.gz`!
 
 ---
 
-## Шаг 4. (Опционально) Автодеплой через GitHub Actions
+# ШАГ 4. (По желанию) Автоматическое обновление сайта при каждом `git push`
 
-В репозитории уже готов workflow `.github/workflows/ci-deploy.yml`. Чтобы каждый `git push` в `main` автоматически тестировал и обновлял сайт на VPS:
-1. Откройте на GitHub: **Settings → Secrets and variables → Actions → New repository secret**.
-2. Добавьте 3 секрета:
-   - `VPS_HOST` — IP-адрес вашего VPS (или `campus-market.duckdns.org`)
-   - `VPS_USER` — `root` (или ваш SSH-пользователь с правами docker)
-   - `VPS_SSH_KEY` — приватный SSH-ключ для входа на сервер.
+В репозитории уже лежит готовый автодеплой `.github/workflows/ci-deploy.yml`. Чтобы сайт сам обновлялся после каждого пуша в GitHub:
+1. Откройте свой репозиторий на GitHub → вкладка **`Settings`** → слева **`Secrets and variables`** → **`Actions`**.
+2. Нажмите **`New repository secret`** и добавьте 3 секрета:
+   - `VPS_HOST` → IP-адрес вашего Oracle-сервера
+   - `VPS_USER` → `ubuntu`
+   - `VPS_SSH_KEY` → всё содержимое файла `~/.ssh/oracle_campus.key` (вывести командой `cat ~/.ssh/oracle_campus.key` на своём компьютере).
+
+---
+
+## Полезные команды на сервере (если что-то пошло не так)
+
+```bash
+cd /opt/campus_market
+
+# Посмотреть логи, если какой-то контейнер не запускается:
+docker compose -f docker-compose.prod.yml logs -f caddy
+docker compose -f docker-compose.prod.yml logs -f backend
+docker compose -f docker-compose.prod.yml logs -f frontend
+
+# Обновить сайт вручную после изменений в GitHub:
+git pull origin main && docker compose -f docker-compose.prod.yml up -d --build
+
+# Посмотреть, какие IP забанил Fail2ban за атаки:
+fail2ban-client status caddy-waf
+```

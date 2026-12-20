@@ -28,6 +28,10 @@ if ! command -v docker >/dev/null 2>&1; then
   curl -fsSL https://get.docker.com | sh
 fi
 systemctl enable --now docker
+if id "ubuntu" >/dev/null 2>&1; then
+  usermod -aG docker ubuntu || true
+  chown -R ubuntu:ubuntu "${APP_DIR}" 2>/dev/null || true
+fi
 
 echo "[4/7] Applying Linux kernel SYN-flood & network anti-DDoS sysctl rules..."
 cat >/etc/sysctl.d/99-campus-hardening.conf <<'EOF'
