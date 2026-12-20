@@ -19,10 +19,99 @@
 3. Скопируйте ваш **`token`** (пригодится для `DUCKDNS_TOKEN`).
 4. После создания VPS (Шаг 1.2) вставьте IP-адрес сервера напротив `campus-market.duckdns.org` и нажмите **update ip**.
 
-### 1.2. Бесплатный VPS Ubuntu 22.04 / 24.04 (5 мин)
-Выберите один из двух бесплатных вариантов:
-- **Вариант A (рекомендуется для студентов):** [GitHub Student Developer Pack](https://education.github.com/pack) (подтверждается вузовской почтой `@alatoo.edu.kg` и др.) → активируйте **$200 кредита в DigitalOcean** → создайте Droplet **Ubuntu 24.04 LTS** (1–2 GB RAM, Frankfurt/Singapore/Amsterdam — хватит на ~2 года бесплатно).
-- **Вариант B (навсегда бесплатно):** [Oracle Cloud Always Free](https://www.oracle.com/cloud/free/) → создайте **VM.Standard.A1.Flex** (Ubuntu 24.04, до 4 OCPU / 24 GB RAM). *Важно для Oracle Cloud:* в панели Oracle VCN → Security List откройте входящие TCP-порты `80` и `443` (и UDP `443`).
+### 1.2. Бесплатный VPS Ubuntu 24.04 LTS (подробная инструкция)
+
+Выберите один из двух полностью бесплатных вариантов (для студентов в Кыргызстане проще всего **Вариант A**, а если нужен сервер «навсегда» — **Вариант B**).
+
+> **Подготовка (1 минута) — создайте SSH-ключ на своём компьютере, если его ещё нет:**
+> ```bash
+> ssh-keygen -t ed25519 -C "campus-market-vps"
+> # Нажимайте Enter на всех вопросах
+> cat ~/.ssh/id_ed25519.pub
+> ```
+> Скопируйте выведенную строку (`ssh-ed25519 AAAA...`) — это ваш публичный ключ для безопасного входа на сервер без пароля.
+
+---
+
+#### Вариант A — GitHub Student Developer Pack → DigitalOcean ($200 бесплатно на 1 год)
+
+Самый стабильный и простой вариант для запуска пилота в вузе.
+
+1. **Подтвердите статус студента на GitHub:**
+   - Откройте https://education.github.com/pack → нажмите **Sign up for Student Developer Pack** → **Get student benefits**.
+   - Войдите в свой GitHub и добавьте вузовскую почту (например, `@alatoo.edu.kg`, `@auca.kg`, `@krsu.edu.kg`, `@kstu.kg`, `@bsu.kg`) в настройках GitHub (**Settings → Emails**).
+   - Укажите свой университет. Если GitHub попросит подтверждение — загрузите фото студенческого билета или справки с датой обучения (проверка занимает от нескольких минут до 1–3 дней).
+2. **Заберите бесплатные $200 в DigitalOcean:**
+   - После одобрения откройте https://education.github.com/pack/offers, найдите карточку **DigitalOcean ($200 credit for 1 year)** и перейдите по ссылке (промокод применится автоматически).
+   - Зарегистрируйте новый аккаунт DigitalOcean.
+   - *Нюанс по карте:* для защиты от ботов DigitalOcean просит привязать карту Visa/Mastercard (из Кыргызстана обычно подходят карты MBank, DemirBank, Optima, Bakai с включёнными интернет-платежами) — спишется и вернётся проверочный холд, после чего зачислится **$200 бонуса на 12 месяцев**. Обязательно поставьте себе напоминание за неделю до окончания года, чтобы не было неожиданных списаний.
+3. **Создайте сервер (Droplet):**
+   - В панели DigitalOcean нажмите **Create → Droplets**.
+   - **Choose Region:** `Frankfurt (FRA1)` или `Amsterdam (AMS3)` (хороший пинг до Бишкека) либо `Singapore (SGP1)`.
+   - **Choose an image:** вкладка **OS** → **Ubuntu** → **24.04 (LTS) x64**.
+   - **Choose Size:** **Basic** → **Regular (SSD)**:
+     - Оптимально для комфортной сборки Docker + Caddy WAF + Next.js: **$12/мес (2 GB RAM / 1 vCPU / 50 GB SSD)** — $200 кредита с запасом покроют весь год ($144/год).
+     - Экономно: **$6/мес (1 GB RAM / 1 vCPU / 25 GB SSD)** — тоже сработает благодаря 2 ГБ swap из `setup-vps.sh`.
+   - **Authentication Method:** выберите **SSH Key** → **New SSH Key** → вставьте вашу строку `ssh-ed25519 AAAA...` из шага подготовки.
+   - **Hostname:** `campus-market-vps`.
+   - Нажмите **Create Droplet** и подождите ~40 секунд.
+4. **Скопируйте IPv4-адрес и проверьте вход:**
+   - В списке Droplets появится публичный IP (например, `164.92.xx.xx`).
+   - Вставьте этот IP в **DuckDNS** (Шаг 1.1) напротив `campus-market.duckdns.org` → **update ip**.
+   - Проверьте вход с вашего компьютера:
+     ```bash
+     ssh root@<IP_СЕРВЕРА>
+     ```
+   - Если спросит `Are you sure you want to continue connecting?` — введите `yes` и нажмите Enter. Вы внутри сервера!
+
+---
+
+#### Вариант B — Oracle Cloud Always Free (навсегда бесплатно, до 4 vCPU / 24 GB RAM)
+
+Очень мощный бесплатный сервер без ограничения в 1 год, но регистрация и сетевые настройки чуть строже.
+
+1. **Регистрация аккаунта Always Free:**
+   - Перейдите на https://www.oracle.com/cloud/free/ → **Start for free**.
+   - Заполните имя, почту и выберите **Home Region** (выбирайте внимательно, позже поменять нельзя!): лучше всего **Germany Central (Frankfurt)**, **UAE East (Dubai)** или **Singapore**.
+   - Привяжите банковскую карту Visa/Mastercard для антифрод-проверки (временно блокируется ~$1 и сразу возвращается; на бесплатном тарифе Oracle **никогда** не списывает деньги без вашего ручного перехода на Pay-As-You-Go).
+2. **Создайте виртуальную машину (Compute Instance):**
+   - В консоли Oracle Cloud откройте меню **☰ → Compute → Instances → Create instance**.
+   - **Name:** `campus-market-vps`.
+   - **Image and shape** → нажмите **Edit**:
+     - **Image:** нажмите **Change image** → выберите **Canonical Ubuntu** → **24.04** (или **24.04 Minimal**).
+     - **Shape:** нажмите **Change shape** → выберите **Ampere (ARM)** → **`VM.Standard.A1.Flex`** (отмечено бейджем *Always Free-eligible*). Выставьте **2 OCPU и 12 GB RAM** (или до 4 OCPU / 24 GB RAM — всё входит в Always Free; наши Docker-образы `python:3.12-slim`, `node:20-alpine`, `caddy:2.8-alpine`, `postgres:16-alpine`, `redis:7-alpine` полностью поддерживают ARM64!).
+     - *Если при нажатии Create выдаст `Out of host capacity`*: попробуйте уменьшить до **1 OCPU / 6 GB RAM**, сменить **Availability Domain** (`AD-1` / `AD-2` / `AD-3`), или временно взять `VM.Standard.E2.1.Micro` (AMD, 1 GB RAM — тоже Always Free).
+   - **Networking:** оставьте создание нового VCN по умолчанию, убедитесь что стоит галочка **Assign a public IPv4 address**.
+   - **Add SSH keys:** выберите **Paste public keys** и вставьте ваш `ssh-ed25519 AAAA...` (или нажмите **Save Private Key**, сохраните `.key`-файл и выполните `chmod 400 ~/ssh-key-*.key`).
+   - Нажмите **Create** и дождитесь статуса **Running**. Скопируйте **Public IP address** и впишите его в **DuckDNS** (Шаг 1.1).
+3. **ОБЯЗАТЕЛЬНО откройте порты 80 и 443 в Oracle VCN Firewall:**
+   *(По умолчанию Oracle блокирует весь входящий веб-трафик, даже если на самом Ubuntu открыт UFW!)*
+   - На странице вашего инстанса кликните по ссылке **Subnet** (в блоке *Primary VNIC*).
+   - В разделе **Security Lists** кликните на **`Default Security List for ...`**.
+   - Нажмите **Add Ingress Rules** и добавьте **3 правила** (для всех **Source CIDR:** `0.0.0.0/0`):
+     1. **IP Protocol:** `TCP`, **Destination Port Range:** `80`, Description: `HTTP Let's Encrypt`
+     2. **IP Protocol:** `TCP`, **Destination Port Range:** `443`, Description: `HTTPS`
+     3. **IP Protocol:** `UDP`, **Destination Port Range:** `443`, Description: `HTTP/3 QUIC`
+   - Сохраните правила.
+4. **Подключитесь по SSH и уберите встроенный блок `iptables` в Ubuntu от Oracle:**
+   - Вход на Oracle Ubuntu идёт под пользователем `ubuntu` (не `root`):
+     ```bash
+     # Если использовали свой ключ ~/.ssh/id_ed25519:
+     ssh ubuntu@<IP_СЕРВЕРА>
+
+     # Или если скачали ключ из панели Oracle:
+     ssh -i ~/путь/к/ssh-key.key ubuntu@<IP_СЕРВЕРА>
+     ```
+   - Внутри сервера переключитесь на `root` и очистите дефолтные блокирующие правила Oracle `iptables` (после этого нашу защиту сразу возьмёт на себя UFW + Fail2ban из `setup-vps.sh`):
+     ```bash
+     sudo -i
+     iptables -P INPUT ACCEPT
+     iptables -P FORWARD ACCEPT
+     iptables -P OUTPUT ACCEPT
+     iptables -F
+     netfilter-persistent save 2>/dev/null || true
+     ```
+   - После этого переходите прямо к **Шагу 2** ниже!
 
 ### 1.3. Google Sign-In (`GOOGLE_CLIENT_ID`, 5 мин, бесплатно)
 1. Откройте https://console.cloud.google.com → создайте проект `Campus Market`.
