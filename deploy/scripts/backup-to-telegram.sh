@@ -3,14 +3,27 @@ set -euo pipefail
 
 # Free daily PostgreSQL backup + optional upload to private Telegram Bot chat
 APP_DIR="${APP_DIR:-/opt/campus_market}"
+ENV_FILE="${APP_DIR}/.env"
 BACKUP_DIR="${APP_DIR}/backups"
 mkdir -p "${BACKUP_DIR}"
 
-if [ -f "${APP_DIR}/.env" ]; then
-  set -a
-  # shellcheck disable=SC1091
-  source "${APP_DIR}/.env"
-  set +a
+read_env() {
+  local key="$1"
+  local line
+  line="$(grep -E "^${key}=" "${ENV_FILE}" | tail -n1 | cut -d'=' -f2- || true)"
+  line="${line%$'\r'}"
+  line="${line#\"}"
+  line="${line%\"}"
+  line="${line#\'}"
+  line="${line%\'}"
+  printf '%s' "${line}"
+}
+
+if [ -f "${ENV_FILE}" ]; then
+  POSTGRES_USER="${POSTGRES_USER:-$(read_env POSTGRES_USER)}"
+  POSTGRES_DB="${POSTGRES_DB:-$(read_env POSTGRES_DB)}"
+  TELEGRAM_BACKUP_BOT_TOKEN="${TELEGRAM_BACKUP_BOT_TOKEN:-$(read_env TELEGRAM_BACKUP_BOT_TOKEN)}"
+  TELEGRAM_BACKUP_CHAT_ID="${TELEGRAM_BACKUP_CHAT_ID:-$(read_env TELEGRAM_BACKUP_CHAT_ID)}"
 fi
 
 STAMP="$(date +%Y-%m-%d_%H-%M)"
