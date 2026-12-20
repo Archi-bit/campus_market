@@ -59,6 +59,7 @@ class MeSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     needs_onboarding = serializers.SerializerMethodField()
+    has_password = serializers.SerializerMethodField()
     rating = serializers.FloatField(source="rating_avg", read_only=True)
     stats = serializers.SerializerMethodField()
 
@@ -81,6 +82,7 @@ class MeSerializer(serializers.ModelSerializer):
             "verified_email",
             "preferred_locale",
             "needs_onboarding",
+            "has_password",
             "rating",
             "reviews_count",
             "stats",
@@ -109,6 +111,9 @@ class MeSerializer(serializers.ModelSerializer):
 
     def get_needs_onboarding(self, obj) -> bool:
         return obj.university_id is None
+
+    def get_has_password(self, obj) -> bool:
+        return obj.has_usable_password()
 
     def get_stats(self, obj) -> dict:
         return {

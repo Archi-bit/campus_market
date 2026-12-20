@@ -110,6 +110,21 @@ class CampusMarketSecurityAndAPITests(APITestCase):
         self.assertFalse(patch_me.data["is_staff"])
         self.assertEqual(patch_me.data["full_name"], "Updated Name")
 
+        # Password change validation: reject missing/wrong current_password when password exists
+        bad_empty = self.client.post(
+            "/api/v1/auth/change-password/",
+            {"current_password": "", "new_password": "NewStrongPassword#2", "new_password_confirm": "NewStrongPassword#2"},
+            format="json",
+        )
+        self.assertEqual(bad_empty.status_code, status.HTTP_400_BAD_REQUEST)
+
+        bad_cur = self.client.post(
+            "/api/v1/auth/change-password/",
+            {"current_password": "WrongPassword#9", "new_password": "NewStrongPassword#2", "new_password_confirm": "NewStrongPassword#2"},
+            format="json",
+        )
+        self.assertEqual(bad_cur.status_code, status.HTTP_400_BAD_REQUEST)
+
         # Logout revokes refresh token
         logout_res = self.client.post("/api/v1/auth/logout/", {"refresh": ok_login.data["refresh"]}, format="json")
         self.assertEqual(logout_res.status_code, status.HTTP_200_OK)
@@ -117,6 +132,41 @@ class CampusMarketSecurityAndAPITests(APITestCase):
             "/api/v1/auth/token/refresh/", {"refresh": ok_login.data["refresh"]}, format="json"
         )
         self.assertEqual(refresh_after.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_change_password_for_oauth_user_without_password(self):
+        oauth_user = User.objects.create(username="oauth_test", email="oauth.test@gmail.com", full_name="OAuth Test")
+        oauth_user.set_unusable_password()
+        oauth_user.save()
+
+        login_user = User.objects.get(email="oauth.test@gmail.com")
+        self.client.force_authenticate(user=login_user)
+        me = self.client.get("/api/v1/me/")
+        self.assertFalse(me.data["has_password"])
+
+        # Passing a bogus current_password when no password exists must be rejected (400)
+        bogus = self.client.post(
+            "/api/v1/auth/change-password/",
+            {"current_password": "wrong_value", "new_password": "NewStrongPassword#2", "new_password_confirm": "NewStrongPassword#2"},
+            format="json",
+        )
+        self.assertEqual(bogus.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Leaving current_password empty sets the initial password cleanly
+        ok_set = self.client.post(
+            "/api/v1/auth/change-password/",
+            {"current_password": "", "new_password": "NewStrongPassword#2", "new_password_confirm": "NewStrongPassword#2"},
+            format="json",
+        )
+        self.assertEqual(ok_set.status_code, status.HTTP_200_OK)
+        self.assertTrue(ok_set.data["has_password"])
+
+        # Subsequent change with wrong current password MUST fail (400)
+        second_wrong = self.client.post(
+            "/api/v1/auth/change-password/",
+            {"current_password": "WrongPassword#9", "new_password": "AnotherStrongPassword#3", "new_password_confirm": "AnotherStrongPassword#3"},
+            format="json",
+        )
+        self.assertEqual(second_wrong.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_passwordless_gmail_takeover_blocked(self):
         # Bare email login without Google OAuth id_token must NEVER succeed

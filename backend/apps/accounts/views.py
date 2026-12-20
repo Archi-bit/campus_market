@@ -198,11 +198,20 @@ class ChangePasswordView(APIView):
         serializer.is_valid(raise_exception=True)
         user = request.user
         current = serializer.validated_data.get("current_password") or ""
-        if user.has_usable_password() and not user.check_password(current):
-            return Response({"detail": "Current password is incorrect."}, status=status.HTTP_400_BAD_REQUEST)
+        if user.has_usable_password():
+            if not current or not user.check_password(current):
+                return Response(
+                    {"detail": "Current password is incorrect."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        elif current:
+            return Response(
+                {"detail": "This account has no password set yet. Leave current password empty to create one."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         user.set_password(serializer.validated_data["new_password"])
         user.save(update_fields=["password"])
-        return Response({"detail": "Password updated successfully."}, status=status.HTTP_200_OK)
+        return Response({"detail": "Password updated successfully.", "has_password": True}, status=status.HTTP_200_OK)
 
 
 class GmailAuthView(APIView):

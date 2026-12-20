@@ -64,6 +64,7 @@ export interface MeUser {
   verified_email: string;
   preferred_locale: Locale;
   needs_onboarding: boolean;
+  has_password?: boolean;
   rating: number;
   reviews_count: number;
   stats: {

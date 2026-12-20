@@ -49,6 +49,11 @@ export default function SettingsPage() {
     e.preventDefault();
     setPwdMsg("");
     setPwdErr("");
+    const requiresCurrent = user?.has_password !== false;
+    if (requiresCurrent && !currentPwd) {
+      setPwdErr(t("currentPasswordRequired"));
+      return;
+    }
     if (newPwd.length < 8) {
       setPwdErr(t("passwordTooShort"));
       return;
@@ -59,7 +64,8 @@ export default function SettingsPage() {
     }
     setPwdBusy(true);
     try {
-      await api.changePassword(currentPwd, newPwd, confirmPwd);
+      await api.changePassword(requiresCurrent ? currentPwd : "", newPwd, confirmPwd);
+      await refreshMe();
       setCurrentPwd("");
       setNewPwd("");
       setConfirmPwd("");
@@ -137,19 +143,27 @@ export default function SettingsPage() {
 
       {user && (
         <div className="panel-card">
-          <h2 style={{ margin: 0, fontSize: "1rem", color: "var(--ink)" }}>{t("changePasswordTitle")}</h2>
+          <h2 style={{ margin: 0, fontSize: "1rem", color: "var(--ink)" }}>
+            {user.has_password === false ? t("setPasswordTitle") : t("changePasswordTitle")}
+          </h2>
+          {user.has_password === false && (
+            <p className="field-hint" style={{ margin: 0 }}>{t("setPasswordHint")}</p>
+          )}
           <form onSubmit={handleChangePassword} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div className="field">
-              <label className="field-label" htmlFor="set-cur-pwd">{t("currentPasswordLabel")}</label>
-              <input
-                id="set-cur-pwd"
-                className="input"
-                type="password"
-                autoComplete="current-password"
-                value={currentPwd}
-                onChange={(e) => setCurrentPwd(e.target.value)}
-              />
-            </div>
+            {user.has_password !== false && (
+              <div className="field">
+                <label className="field-label" htmlFor="set-cur-pwd">{t("currentPasswordLabel")}</label>
+                <input
+                  id="set-cur-pwd"
+                  className="input"
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentPwd}
+                  onChange={(e) => setCurrentPwd(e.target.value)}
+                  required
+                />
+              </div>
+            )}
             <div className="field">
               <label className="field-label" htmlFor="set-new-pwd">{t("newPasswordLabel")}</label>
               <input
