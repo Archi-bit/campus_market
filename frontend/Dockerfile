@@ -1,8 +1,8 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
 
-ARG NEXT_PUBLIC_API_URL=https://campus-market.duckdns.org
-ARG NEXT_PUBLIC_WS_URL=wss://campus-market.duckdns.org
+ARG NEXT_PUBLIC_API_URL=https://market-campus.duckdns.org
+ARG NEXT_PUBLIC_WS_URL=wss://market-campus.duckdns.org
 ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID=
 ARG NEXT_PUBLIC_SENTRY_DSN=
 

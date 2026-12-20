@@ -1,4 +1,4 @@
-# Пошаговая инструкция: запуск Campus Market на бесплатном сервере (`campus-market.duckdns.org`)
+# Пошаговая инструкция: запуск Campus Market на бесплатном сервере (`market-campus.duckdns.org`)
 
 Эта инструкция написана максимально просто: **куда именно нажать, что именно вписать и откуда скопировать ключ**, без непонятных терминов.
 
@@ -7,7 +7,7 @@
 ---
 
 ## Что у нас получится в итоге (всё за 0 сом)
-- Адрес сайта: **`https://campus-market.duckdns.org`** (зелёный замок HTTPS/SSL обновляется сам)
+- Адрес сайта: **`https://market-campus.duckdns.org`** (зелёный замок HTTPS/SSL обновляется сам)
 - Защита от взлома и DDoS: **Caddy + Coraza WAF + лимит запросов + Fail2ban + UFW**
 - Вход через **почту + пароль**, через кнопку **Google (Gmail)** и через **Telegram**
 - **6-значные коды** на вузовскую почту для бейджа «Подтверждённый студент»
@@ -19,7 +19,7 @@
 
 ---
 
-## 1.1. Бесплатный домен `campus-market.duckdns.org` (2 минуты)
+## 1.1. Бесплатный домен `market-campus.duckdns.org` (2 минуты)
 
 1. Откройте сайт **https://www.duckdns.org**
 2. Сверху справа нажмите кнопку входа через **Google** или **GitHub** (как удобнее).
@@ -173,11 +173,11 @@
    - **Name *(Название)*:** `Campus Market Web`.
    - **Authorized JavaScript origins *(Авторизованные источники JavaScript)*:** нажмите **`+ Add URI`** и впишите точно:
      ```
-     https://campus-market.duckdns.org
+     https://market-campus.duckdns.org
      ```
    - **Authorized redirect URIs *(Авторизованные URI перенаправления)*:** нажмите **`+ Add URI`** и впишите то же самое:
      ```
-     https://campus-market.duckdns.org
+     https://market-campus.duckdns.org
      ```
    - Нажмите синюю кнопку **`Create`** *(Создать)*.
 7. Появится всплывающее окно — скопируйте строку **`Client ID`** (выглядит как `1234567890-abcdefg.apps.googleusercontent.com`).
@@ -217,7 +217,7 @@
 6. **Привязываем домен к боту (для кнопки «Войти через Telegram»):**
    - Отправьте `@BotFather` команду `/setdomain`
    - Выберите вашего бота (`@CampusMarketBishkekBot`)
-   - Отправьте ему: `campus-market.duckdns.org`
+   - Отправьте ему: `market-campus.duckdns.org`
 7. **Включаем бесплатные ежедневные бэкапы базы в ваш личный Telegram:**
    - Найдите своего нового бота `@CampusMarketBishkekBot` в Telegram и нажмите **`Запустить` (`/start`)** (чтобы бот мог писать вам первым!).
    - Узнайте свой числовой `Chat ID`: напишите боту **`@userinfobot`** команду `/start` — он ответит строкой **`Id: 123456789`**.
@@ -243,7 +243,7 @@
 2. Нажмите зелёную кнопку **`+ New Monitor`** *(или `+ Add New Monitor`)*.
 3. Заполните:
    - **Monitor Type:** `HTTP / website monitoring`
-   - **URL to monitor:** `https://campus-market.duckdns.org/api/v1/health/`
+   - **URL to monitor:** `https://market-campus.duckdns.org/api/v1/health/`
    - **Monitoring interval:** `5 minutes`
    - **Notify when down:** отметьте ваш Email (можно и Telegram).
 4. Нажмите **`Create Monitor`** *(можно сделать уже после Шага 2, когда сайт запустится)*.
@@ -300,9 +300,9 @@ nano .env
 > - **Выйти из редактора:** нажмите **`Ctrl + X`**.
 
 Заполните в `.env` строки своими данными:
-- `DOMAIN=campus-market.duckdns.org`
+- `DOMAIN=market-campus.duckdns.org`
 - `ACME_EMAIL=ваш@gmail.com` *(сюда Let's Encrypt пришлёт письмо, если вдруг что-то с SSL)*
-- `DUCKDNS_SUBDOMAIN=campus-market`
+- `DUCKDNS_SUBDOMAIN=market-campus`
 - `DUCKDNS_TOKEN=` *(из Шага 1.1)*
 - `SECRET_KEY=` *(сгенерированная строка 64 символа)*
 - `ADMIN_URL_SLUG=campus-admin-secret-94k` *(придумайте любое своё секретное слово — это будет адрес админки вместо `/admin/`)*
@@ -323,7 +323,7 @@ nano .env
 ### 2.5. Привязываем DuckDNS и запускаем сайт!
 ```bash
 bash deploy/scripts/update-duckdns.sh
-# Должно написать: DuckDNS (campus-market.duckdns.org): OK
+# Должно написать: DuckDNS (market-campus.duckdns.org): OK
 
 docker compose -f docker-compose.prod.yml up -d --build
 ```
@@ -346,11 +346,11 @@ nano .env
 
 # ШАГ 3. Проверка работающего сайта (2 минуты)
 
-1. Откройте в браузере **`https://campus-market.duckdns.org`** — через 15–30 секунд после старта Caddy автоматически получит бесплатный SSL-сертификат Let's Encrypt и появится зелёный замок!
-2. Проверьте здоровье сервера: **`https://campus-market.duckdns.org/api/v1/health/`** → должно показать `{"status":"ok","db":"ok","cache":"ok"}`.
-3. Проверьте, что скрытые файлы закрыты: **`https://campus-market.duckdns.org/.env`** → должно быть **`404`**.
-4. Проверьте работу WAF (защита от SQL-инъекций): откройте **`https://campus-market.duckdns.org/?id=1%20UNION%20SELECT%201`** → Caddy/Coraza должен заблокировать запрос ошибкой **`403 Forbidden`**.
-5. Проверьте админку: **`https://campus-market.duckdns.org/<ваш_ADMIN_URL_SLUG>/`** (обычный `/admin/` вернёт `404`).
+1. Откройте в браузере **`https://market-campus.duckdns.org`** — через 15–30 секунд после старта Caddy автоматически получит бесплатный SSL-сертификат Let's Encrypt и появится зелёный замок!
+2. Проверьте здоровье сервера: **`https://market-campus.duckdns.org/api/v1/health/`** → должно показать `{"status":"ok","db":"ok","cache":"ok"}`.
+3. Проверьте, что скрытые файлы закрыты: **`https://market-campus.duckdns.org/.env`** → должно быть **`404`**.
+4. Проверьте работу WAF (защита от SQL-инъекций): откройте **`https://market-campus.duckdns.org/?id=1%20UNION%20SELECT%201`** → Caddy/Coraza должен заблокировать запрос ошибкой **`403 Forbidden`**.
+5. Проверьте админку: **`https://market-campus.duckdns.org/<ваш_ADMIN_URL_SLUG>/`** (обычный `/admin/` вернёт `404`).
 6. Проверьте бэкап базы в Telegram командой на сервере:
    ```bash
    bash /opt/campus_market/deploy/scripts/backup-to-telegram.sh

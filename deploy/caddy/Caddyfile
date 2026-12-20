@@ -4,7 +4,7 @@
 	order coraza_waf after rate_limit
 }
 
-{$DOMAIN:campus-market.duckdns.org} {
+{$DOMAIN:market-campus.duckdns.org} {
 	encode zstd gzip
 
 	log {

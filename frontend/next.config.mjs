@@ -31,7 +31,7 @@ const nextConfig = {
       { protocol: "http", hostname: "localhost", port: "8000", pathname: "/media/**" },
       { protocol: "http", hostname: "127.0.0.1", port: "8000", pathname: "/media/**" },
       { protocol: "http", hostname: "backend", port: "8000", pathname: "/media/**" },
-      { protocol: "https", hostname: "campus-market.duckdns.org", pathname: "/media/**" },
+      { protocol: "https", hostname: "market-campus.duckdns.org", pathname: "/media/**" },
     ],
   },
   async headers() {

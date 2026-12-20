@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Updates campus-market.duckdns.org DNS A record automatically (100% free)
+# Updates market-campus.duckdns.org DNS A record automatically (100% free)
 APP_DIR="${APP_DIR:-/opt/campus_market}"
 ENV_FILE="${APP_DIR}/.env"
 

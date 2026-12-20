@@ -8,7 +8,7 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      DOMAIN: "${DOMAIN:-campus-market.duckdns.org}"
+      DOMAIN: "${DOMAIN:-market-campus.duckdns.org}"
       ACME_EMAIL: "${ACME_EMAIL:-admin@campusmarket.kg}"
       ADMIN_URL_SLUG: "${ADMIN_URL_SLUG:-campus-admin-panel}"
     volumes:
@@ -79,9 +79,9 @@ services:
       DEBUG: "False"
       SECRET_KEY: "${SECRET_KEY:?Set strong SECRET_KEY in .env}"
       ADMIN_URL: "${ADMIN_URL_SLUG:-campus-admin-panel}/"
-      ALLOWED_HOSTS: "${DOMAIN:-campus-market.duckdns.org},backend,localhost,127.0.0.1"
-      CORS_ALLOWED_ORIGINS: "https://${DOMAIN:-campus-market.duckdns.org}"
-      CSRF_TRUSTED_ORIGINS: "https://${DOMAIN:-campus-market.duckdns.org}"
+      ALLOWED_HOSTS: "${DOMAIN:-market-campus.duckdns.org},backend,localhost,127.0.0.1"
+      CORS_ALLOWED_ORIGINS: "https://${DOMAIN:-market-campus.duckdns.org}"
+      CSRF_TRUSTED_ORIGINS: "https://${DOMAIN:-market-campus.duckdns.org}"
       SECURE_SSL_REDIRECT: "False"
       DATABASE_URL: "postgres://${POSTGRES_USER:-campus}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-campus_market}"
       REDIS_URL: "redis://:${REDIS_PASSWORD}@redis:6379/0"
@@ -94,7 +94,7 @@ services:
       EMAIL_USE_TLS: "${EMAIL_USE_TLS:-True}"
       EMAIL_HOST_USER: "${EMAIL_HOST_USER:-}"
       EMAIL_HOST_PASSWORD: "${EMAIL_HOST_PASSWORD:-}"
-      DEFAULT_FROM_EMAIL: "${DEFAULT_FROM_EMAIL:-Campus Market <no-reply@campus-market.duckdns.org>}"
+      DEFAULT_FROM_EMAIL: "${DEFAULT_FROM_EMAIL:-Campus Market <no-reply@market-campus.duckdns.org>}"
       SENTRY_DSN: "${SENTRY_DSN:-}"
       SEED_ON_BOOT: "${SEED_ON_BOOT:-false}"
     volumes:
@@ -115,15 +115,15 @@ services:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: "https://${DOMAIN:-campus-market.duckdns.org}"
-        NEXT_PUBLIC_WS_URL: "wss://${DOMAIN:-campus-market.duckdns.org}"
+        NEXT_PUBLIC_API_URL: "https://${DOMAIN:-market-campus.duckdns.org}"
+        NEXT_PUBLIC_WS_URL: "wss://${DOMAIN:-market-campus.duckdns.org}"
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
         NEXT_PUBLIC_SENTRY_DSN: "${NEXT_PUBLIC_SENTRY_DSN:-}"
     restart: unless-stopped
     environment:
       INTERNAL_API_URL: "http://backend:8000"
-      NEXT_PUBLIC_API_URL: "https://${DOMAIN:-campus-market.duckdns.org}"
-      NEXT_PUBLIC_WS_URL: "wss://${DOMAIN:-campus-market.duckdns.org}"
+      NEXT_PUBLIC_API_URL: "https://${DOMAIN:-market-campus.duckdns.org}"
+      NEXT_PUBLIC_WS_URL: "wss://${DOMAIN:-market-campus.duckdns.org}"
       NEXT_PUBLIC_GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
       NEXT_PUBLIC_SENTRY_DSN: "${NEXT_PUBLIC_SENTRY_DSN:-}"
     depends_on:
