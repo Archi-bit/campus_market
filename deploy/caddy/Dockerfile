@@ -1,12 +1,12 @@
-FROM caddy:2-builder-alpine AS builder
-
-ENV GOTOOLCHAIN=auto
-
-RUN xcaddy build \
-    --with github.com/corazawaf/coraza-caddy/v2 \
-    --with github.com/mholt/caddy-ratelimit
-
 FROM caddy:2-alpine
 
-COPY --from=builder /usr/bin/caddy /usr/bin/caddy
-RUN mkdir -p /var/log/caddy /srv/media /srv/static
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
+
+# Download official precompiled Caddy binary with Coraza OWASP WAF + caddy-ratelimit (builds in ~10s, zero Go compile overhead on micro VPS)
+RUN apk add --no-cache curl \
+    && curl -fsSL "https://caddyserver.com/api/download?os=${TARGETOS}&arch=${TARGETARCH}&p=github.com/corazawaf/coraza-caddy/v2&p=github.com/mholt/caddy-ratelimit" -o /usr/bin/caddy \
+    && chmod +x /usr/bin/caddy \
+    && caddy version \
+    && caddy list-modules | grep -E "coraza_waf|rate_limit" \
+    && mkdir -p /var/log/caddy /srv/media /srv/static
