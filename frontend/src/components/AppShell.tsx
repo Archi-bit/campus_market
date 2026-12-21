@@ -35,7 +35,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isNav = (target: string) => {
     if (target === "/") return pathname === "/";
     if (target === "/profile") return pathname.startsWith("/profile") || pathname === "/support";
-    if (target === "/catalog") return pathname.startsWith("/catalog") || pathname.startsWith("/listings/");
+    if (target === "/catalog") return pathname.startsWith("/catalog") || (pathname.startsWith("/listings/") && pathname !== "/listings/new");
     return pathname.startsWith(target);
   };
 
